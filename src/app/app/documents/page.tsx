@@ -106,6 +106,7 @@ export default async function DocumentsPage({
               refId={org.id}
               path="/app/documents"
               label="Generate"
+              docName={DOCUMENT_KINDS.CAPABILITY_STATEMENT.label}
               canGenerate={gen}
             />
           </div>
@@ -116,6 +117,7 @@ export default async function DocumentsPage({
               refId={org.id}
               path="/app/documents"
               label="Generate"
+              docName={DOCUMENT_KINDS.PAST_PERFORMANCE.label}
               canGenerate={gen}
             />
           </div>

@@ -20,7 +20,7 @@ const s = StyleSheet.create({
     textTransform: "uppercase",
     letterSpacing: 1,
   },
-  title: { fontSize: 18, fontFamily: "Helvetica-Bold", marginBottom: 2 },
+  title: { fontSize: 18, fontFamily: "Helvetica-Bold", lineHeight: 1.25, marginBottom: 4 },
   subtitle: { fontSize: 10.5, color: "#52606d", marginBottom: 10 },
   metaRow: {
     flexDirection: "row",

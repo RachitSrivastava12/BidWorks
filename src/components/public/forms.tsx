@@ -136,7 +136,7 @@ export function PortalQuoteForm({ slug }: { slug: string }) {
     );
   }
   return (
-    <form action={action} className="relative grid gap-4 sm:grid-cols-2" encType="multipart/form-data">
+    <form action={action} className="relative grid gap-4 sm:grid-cols-2">
       <Honeypot />
       <input type="hidden" name="slug" value={slug} />
       {state && !state.ok ? (

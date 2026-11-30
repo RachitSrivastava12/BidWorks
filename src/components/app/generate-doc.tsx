@@ -8,12 +8,15 @@ export function GenerateDocButtons({
   refId,
   path,
   label,
+  docName,
   canGenerate,
 }: {
   kind: string;
   refId: string;
   path: string;
   label: string;
+  /** Document name for the success toast when `label` is a verb such as "Generate". */
+  docName?: string;
   canGenerate: boolean;
 }) {
   return (
@@ -33,7 +36,7 @@ export function GenerateDocButtons({
           fields={{ kind, ref: refId, path }}
           size="sm"
           variant="outline"
-          success={`${label} generated and saved to Documents`}
+          success={`${docName ?? label} generated and saved to Documents`}
         >
           <FileDown /> {label}
         </ActionButton>
