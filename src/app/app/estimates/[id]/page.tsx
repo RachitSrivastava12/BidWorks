@@ -156,218 +156,225 @@ export default async function EstimatePage({
           }
         />
       </div>
-      <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 space-y-4">
-          <Card>
-            <CardHeader
-              title="Line items"
-              description={
-                editable
-                  ? "Quantities × unit costs. Choose a cost code to prefill category, unit and rate."
-                  : "This version is locked. Create a new revision to make changes."
-              }
-            />
-            {editable ? (
-              <LineItemEditor
-                versionId={v.id}
-                estimateId={est.id}
-                costCodes={costCodes.map((c) => ({
-                  id: c.id,
-                  code: c.code,
-                  description: c.description,
-                  category: c.category,
-                  defaultUnit: c.defaultUnit,
-                  defaultUnitCost: c.defaultUnitCost.toString(),
-                }))}
-                initial={v.lineItems.map((l) => ({
-                  key: l.id,
-                  costCodeId: l.costCodeId,
-                  category: l.category,
-                  description: l.description,
-                  quantity: dec(l.quantity).toString(),
-                  unit: l.unit,
-                  unitCost: dec(l.unitCost).toString(),
-                  taxable: l.taxable,
-                }))}
-              />
-            ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Code</TH>
-                    <TH>Category</TH>
-                    <TH>Description</TH>
-                    <TH numeric>Qty</TH>
-                    <TH>Unit</TH>
-                    <TH numeric>Unit cost</TH>
-                    <TH>Tax</TH>
-                    <TH numeric>Extended</TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {v.lineItems.map((l) => (
-                    <TR key={l.id}>
-                      <TD className="font-mono text-xs">{l.costCode?.code ?? "—"}</TD>
-                      <TD className="text-xs">{titleCase(l.category)}</TD>
-                      <TD>{l.description}</TD>
-                      <TD numeric>{dec(l.quantity).toString()}</TD>
-                      <TD className="text-xs">{l.unit}</TD>
-                      <TD numeric>{formatUSD(l.unitCost)}</TD>
-                      <TD className="text-xs">{l.taxable ? "Yes" : ""}</TD>
-                      <TD numeric>{formatUSD(l.extendedCost)}</TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
-            )}
-          </Card>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
-              <CardHeader title="Direct cost breakdown" />
-              <CardBody className="h-64">
-                <HorizontalValueChart data={breakdown} labelWidth={110} />
-              </CardBody>
-              <CardBody className="border-t pt-4">
-                <ul className="space-y-2.5">
-                  {breakdown.map((b) => {
-                    const pct = t.directCost.isZero() ? 0 : (b.value / t.directCost.toNumber()) * 100;
-                    return (
-                      <li
-                        key={b.key}
-                        className="grid grid-cols-[110px_1fr_88px_44px] items-center gap-3 text-[12.5px]"
-                      >
-                        <span className="truncate text-slate-700">{b.key}</span>
-                        <Progress value={pct} label={`${b.key} share of direct cost`} />
-                        <span className="tabular text-right font-medium">
-                          {formatUSD(b.value, { compact: true })}
-                        </span>
-                        <span className="tabular text-right text-slate-600">{pct.toFixed(0)}%</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </CardBody>
-            </Card>
-            <Card>
-              <CardHeader title="Versions" />
-              <ul className="divide-y">
-                {est.versions.map((x) => (
-                  <li
-                    key={x.id}
-                    className={`flex items-center justify-between px-4 py-2 ${x.id === v.id ? "bg-navy-50/60" : ""}`}
-                  >
-                    <Link href={`/app/estimates/${est.id}?v=${x.id}`} className="text-[13px] hover:underline">
-                      v{x.versionNumber}{" "}
-                      <span className="text-muted-foreground text-xs">· {formatDateTime(x.createdAt)}</span>
-                    </Link>
-                    <span className="flex items-center gap-2">
-                      <span className="tabular text-xs">{formatUSD(x.totalPrice)}</span>
-                      <StatusBadge value={x.status} map={EST_TONES} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          </div>
-          {quoteRequests.length ? (
+      <div className="@container">
+        <div className="grid gap-5 @min-[1350px]:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="min-w-0 space-y-4">
             <Card>
               <CardHeader
-                title="Subcontractor quotations for this bid"
-                description="Compare quotes side by side before carrying a number into the estimate"
+                title="Line items"
+                description={
+                  editable
+                    ? "Quantities × unit costs. Choose a cost code to prefill category, unit and rate."
+                    : "This version is locked. Create a new revision to make changes."
+                }
               />
-              <ul className="divide-y">
-                {quoteRequests.map((q) => (
-                  <li key={q.id} className="flex items-center justify-between px-4 py-2 text-[13px]">
-                    <Link href={`/app/subcontractors/quotes/${q.id}`} className="hover:underline">
-                      {q.title}
-                    </Link>
-                    <span className="text-muted-foreground text-xs">{q._count.quotes} quotes</span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          ) : null}
-        </div>
-
-        <div className="grid content-start gap-5 md:grid-cols-2 2xl:grid-cols-1">
-          <Card>
-            <CardHeader
-              title="Pricing"
-              description="Calculated on the server from saved line items"
-              actions={
-                <GenerateDocButtons
-                  kind="ESTIMATE_SUMMARY"
-                  refId={v.id}
-                  path={path}
-                  label="PDF"
-                  canGenerate={can(ctx.role, "document:generate")}
+              {editable ? (
+                <LineItemEditor
+                  versionId={v.id}
+                  estimateId={est.id}
+                  costCodes={costCodes.map((c) => ({
+                    id: c.id,
+                    code: c.code,
+                    description: c.description,
+                    category: c.category,
+                    defaultUnit: c.defaultUnit,
+                    defaultUnitCost: c.defaultUnitCost.toString(),
+                  }))}
+                  initial={v.lineItems.map((l) => ({
+                    key: l.id,
+                    costCodeId: l.costCodeId,
+                    category: l.category,
+                    description: l.description,
+                    quantity: dec(l.quantity).toString(),
+                    unit: l.unit,
+                    unitCost: dec(l.unitCost).toString(),
+                    taxable: l.taxable,
+                  }))}
                 />
-              }
-            />
-            <CardBody className="space-y-1.5 text-[13px]">
-              {(
-                [
-                  ["Direct cost", t.directCost],
-                  [`Sales tax (${dec(v.taxPct)}% of ${formatUSD(t.taxableBase)})`, t.taxAmount],
-                  [`Overhead (${dec(v.overheadPct)}%)`, t.overheadAmount],
-                  [`Contingency (${dec(v.contingencyPct)}%)`, t.contingencyAmount],
-                  [`Bonds & insurance (${dec(v.bondInsurancePct)}%)`, t.bondInsuranceAmount],
-                ] as [string, ReturnType<typeof dec>][]
-              ).map(([l, a]) => (
-                <div key={l} className="flex justify-between">
-                  <span className="text-muted-foreground">{l}</span>
-                  <span className="tabular">{formatUSD(a)}</span>
-                </div>
-              ))}
-              <div className="flex justify-between border-t pt-1.5 font-medium">
-                <span>Total cost</span>
-                <span className="tabular">{formatUSD(t.totalCost)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Profit ({dec(v.profitPct).toString()}% markup)</span>
-                <span className="tabular">{formatUSD(t.profitAmount)}</span>
-              </div>
-              <div className="flex justify-between border-t pt-1.5 text-base font-semibold">
-                <span>Bid price</span>
-                <span className="tabular">{formatUSD(t.totalPrice)}</span>
-              </div>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                <div className="bg-muted rounded-md p-2">
-                  <div className="text-muted-foreground text-[11px] uppercase">Markup</div>
-                  <div className="tabular font-semibold">{formatPct(t.markupPct, 2)}</div>
-                  <div className="text-muted-foreground text-[11px]">profit ÷ total cost</div>
-                </div>
-                <div className="bg-muted rounded-md p-2">
-                  <div className="text-muted-foreground text-[11px] uppercase">Gross margin</div>
-                  <div className="tabular font-semibold">{formatPct(t.grossMarginPct, 2)}</div>
-                  <div className="text-muted-foreground text-[11px]">profit ÷ bid price</div>
-                </div>
-              </div>
-              {!dec(v.totalPrice).equals(t.totalPrice) ? (
-                <p className="text-warning text-xs">
-                  Stored totals are being refreshed; save to recalculate.
-                </p>
-              ) : null}
-            </CardBody>
-          </Card>
-          <Card>
-            <CardHeader title="Markups & rates" />
-            <CardBody>
-              <RatesForm
-                versionId={v.id}
-                estimateId={est.id}
-                editable={editable}
-                notes={v.notes ?? ""}
-                rates={{
-                  overheadPct: dec(v.overheadPct).toString(),
-                  contingencyPct: dec(v.contingencyPct).toString(),
-                  taxPct: dec(v.taxPct).toString(),
-                  profitPct: dec(v.profitPct).toString(),
-                  bondInsurancePct: dec(v.bondInsurancePct).toString(),
-                }}
+              ) : (
+                <Table>
+                  <THead>
+                    <TR>
+                      <TH>Code</TH>
+                      <TH>Category</TH>
+                      <TH>Description</TH>
+                      <TH numeric>Qty</TH>
+                      <TH>Unit</TH>
+                      <TH numeric>Unit cost</TH>
+                      <TH>Tax</TH>
+                      <TH numeric>Extended</TH>
+                    </TR>
+                  </THead>
+                  <TBody>
+                    {v.lineItems.map((l) => (
+                      <TR key={l.id}>
+                        <TD className="font-mono text-xs">{l.costCode?.code ?? "—"}</TD>
+                        <TD className="text-xs">{titleCase(l.category)}</TD>
+                        <TD>{l.description}</TD>
+                        <TD numeric>{dec(l.quantity).toString()}</TD>
+                        <TD className="text-xs">{l.unit}</TD>
+                        <TD numeric>{formatUSD(l.unitCost)}</TD>
+                        <TD className="text-xs">{l.taxable ? "Yes" : ""}</TD>
+                        <TD numeric>{formatUSD(l.extendedCost)}</TD>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              )}
+            </Card>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card>
+                <CardHeader title="Direct cost breakdown" />
+                <CardBody className="h-64">
+                  <HorizontalValueChart data={breakdown} labelWidth={110} />
+                </CardBody>
+                <CardBody className="border-t pt-4">
+                  <ul className="space-y-2.5">
+                    {breakdown.map((b) => {
+                      const pct = t.directCost.isZero() ? 0 : (b.value / t.directCost.toNumber()) * 100;
+                      return (
+                        <li
+                          key={b.key}
+                          className="grid grid-cols-[110px_1fr_88px_44px] items-center gap-3 text-[12.5px]"
+                        >
+                          <span className="truncate text-slate-700">{b.key}</span>
+                          <Progress value={pct} label={`${b.key} share of direct cost`} />
+                          <span className="tabular text-right font-medium">
+                            {formatUSD(b.value, { compact: true })}
+                          </span>
+                          <span className="tabular text-right text-slate-600">{pct.toFixed(0)}%</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </CardBody>
+              </Card>
+              <Card>
+                <CardHeader title="Versions" />
+                <ul className="divide-y">
+                  {est.versions.map((x) => (
+                    <li
+                      key={x.id}
+                      className={`flex items-center justify-between px-4 py-2 ${x.id === v.id ? "bg-navy-50/60" : ""}`}
+                    >
+                      <Link
+                        href={`/app/estimates/${est.id}?v=${x.id}`}
+                        className="text-[13px] hover:underline"
+                      >
+                        v{x.versionNumber}{" "}
+                        <span className="text-muted-foreground text-xs">· {formatDateTime(x.createdAt)}</span>
+                      </Link>
+                      <span className="flex items-center gap-2">
+                        <span className="tabular text-xs">{formatUSD(x.totalPrice)}</span>
+                        <StatusBadge value={x.status} map={EST_TONES} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            </div>
+            {quoteRequests.length ? (
+              <Card>
+                <CardHeader
+                  title="Subcontractor quotations for this bid"
+                  description="Compare quotes side by side before carrying a number into the estimate"
+                />
+                <ul className="divide-y">
+                  {quoteRequests.map((q) => (
+                    <li key={q.id} className="flex items-center justify-between px-4 py-2 text-[13px]">
+                      <Link href={`/app/subcontractors/quotes/${q.id}`} className="hover:underline">
+                        {q.title}
+                      </Link>
+                      <span className="text-muted-foreground text-xs">{q._count.quotes} quotes</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            ) : null}
+          </div>
+
+          <div className="grid content-start gap-5 @min-[1350px]:grid-cols-1 @3xl:grid-cols-2">
+            <Card>
+              <CardHeader
+                title="Pricing"
+                description="Calculated on the server from saved line items"
+                actions={
+                  <GenerateDocButtons
+                    kind="ESTIMATE_SUMMARY"
+                    refId={v.id}
+                    path={path}
+                    label="PDF"
+                    canGenerate={can(ctx.role, "document:generate")}
+                  />
+                }
               />
-            </CardBody>
-          </Card>
+              <CardBody className="space-y-1.5 text-[13px]">
+                {(
+                  [
+                    ["Direct cost", t.directCost],
+                    [`Sales tax (${dec(v.taxPct)}% of ${formatUSD(t.taxableBase)})`, t.taxAmount],
+                    [`Overhead (${dec(v.overheadPct)}%)`, t.overheadAmount],
+                    [`Contingency (${dec(v.contingencyPct)}%)`, t.contingencyAmount],
+                    [`Bonds & insurance (${dec(v.bondInsurancePct)}%)`, t.bondInsuranceAmount],
+                  ] as [string, ReturnType<typeof dec>][]
+                ).map(([l, a]) => (
+                  <div key={l} className="flex justify-between">
+                    <span className="text-muted-foreground">{l}</span>
+                    <span className="tabular">{formatUSD(a)}</span>
+                  </div>
+                ))}
+                <div className="flex justify-between border-t pt-1.5 font-medium">
+                  <span>Total cost</span>
+                  <span className="tabular">{formatUSD(t.totalCost)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">
+                    Profit ({dec(v.profitPct).toString()}% markup)
+                  </span>
+                  <span className="tabular">{formatUSD(t.profitAmount)}</span>
+                </div>
+                <div className="flex justify-between border-t pt-1.5 text-base font-semibold">
+                  <span>Bid price</span>
+                  <span className="tabular">{formatUSD(t.totalPrice)}</span>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <div className="bg-muted rounded-md p-2">
+                    <div className="text-muted-foreground text-[11px] uppercase">Markup</div>
+                    <div className="tabular font-semibold">{formatPct(t.markupPct, 2)}</div>
+                    <div className="text-muted-foreground text-[11px]">profit ÷ total cost</div>
+                  </div>
+                  <div className="bg-muted rounded-md p-2">
+                    <div className="text-muted-foreground text-[11px] uppercase">Gross margin</div>
+                    <div className="tabular font-semibold">{formatPct(t.grossMarginPct, 2)}</div>
+                    <div className="text-muted-foreground text-[11px]">profit ÷ bid price</div>
+                  </div>
+                </div>
+                {!dec(v.totalPrice).equals(t.totalPrice) ? (
+                  <p className="text-warning text-xs">
+                    Stored totals are being refreshed; save to recalculate.
+                  </p>
+                ) : null}
+              </CardBody>
+            </Card>
+            <Card>
+              <CardHeader title="Markups & rates" />
+              <CardBody>
+                <RatesForm
+                  versionId={v.id}
+                  estimateId={est.id}
+                  editable={editable}
+                  notes={v.notes ?? ""}
+                  rates={{
+                    overheadPct: dec(v.overheadPct).toString(),
+                    contingencyPct: dec(v.contingencyPct).toString(),
+                    taxPct: dec(v.taxPct).toString(),
+                    profitPct: dec(v.profitPct).toString(),
+                    bondInsurancePct: dec(v.bondInsurancePct).toString(),
+                  }}
+                />
+              </CardBody>
+            </Card>
+          </div>
         </div>
       </div>
     </>

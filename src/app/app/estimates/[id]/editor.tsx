@@ -85,7 +85,7 @@ export function LineItemEditor({
       <input type="hidden" name="estimateId" value={estimateId} />
       <input type="hidden" name="lines" value={payload} />
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[980px] text-[13px]">
+        <table className="w-full min-w-[1010px] text-[13px]">
           <thead className="bg-muted/60 text-muted-foreground text-left text-[11px] tracking-wide uppercase">
             <tr>
               <th className="px-2 py-2 font-semibold">Cost code</th>
@@ -140,7 +140,7 @@ export function LineItemEditor({
                       aria-label={`Category, line ${i + 1}`}
                       value={l.category}
                       onChange={(ev) => update(i, { category: ev.target.value })}
-                      className="w-32"
+                      className="w-40"
                     >
                       {CATS.map((c) => (
                         <option key={c} value={c}>

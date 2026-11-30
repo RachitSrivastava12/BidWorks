@@ -90,99 +90,98 @@ export default async function OpportunitiesPage({
           </>
         }
       />
+      <Card className="@container mb-5 p-3">
+        <form
+          method="get"
+          className="grid grid-cols-2 gap-x-3 gap-y-3 @min-[1260px]:grid-cols-[minmax(220px,2fr)_minmax(180px,1.5fr)_88px_100px_minmax(150px,1fr)_minmax(160px,1fr)_minmax(130px,0.8fr)_auto] @2xl:grid-cols-4 @4xl:grid-cols-6"
+        >
+          <div className="col-span-2 @min-[1260px]:col-span-1">
+            <Label htmlFor="q">Search</Label>
+            <div className="relative">
+              <Search className="text-muted-foreground pointer-events-none absolute top-2 left-2 size-4" />
+              <Input
+                id="q"
+                name="q"
+                defaultValue={params.q}
+                placeholder="Title, solicitation #, keywords"
+                className="pl-7"
+              />
+            </div>
+          </div>
+          <div className="col-span-2 @min-[1260px]:col-span-1">
+            <Label htmlFor="agency">Agency</Label>
+            <Select id="agency" name="agency" defaultValue={params.agency ?? ""}>
+              <option value="">All agencies</option>
+              {agencies.map((a) => (
+                <option key={a.agency} value={a.agency!}>
+                  {a.agency}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="state">State</Label>
+            <Input
+              id="state"
+              name="state"
+              maxLength={2}
+              defaultValue={params.state}
+              placeholder="FL"
+              className="uppercase"
+            />
+          </div>
+          <div>
+            <Label htmlFor="naics">NAICS</Label>
+            <Input
+              id="naics"
+              name="naics"
+              maxLength={6}
+              defaultValue={params.naics}
+              placeholder="2373"
+              inputMode="numeric"
+            />
+          </div>
+          <div className="@min-[1260px]:col-span-1 @4xl:col-span-2">
+            <Label htmlFor="setAside">Set-aside</Label>
+            <Select id="setAside" name="setAside" defaultValue={params.setAside ?? "any"}>
+              <option value="any">Any</option>
+              <option value="none">None / unrestricted</option>
+              <option value="small">Small business</option>
+              <option value="8a">8(a)</option>
+              <option value="hubzone">HUBZone</option>
+              <option value="sdvosb">SDVOSB</option>
+              <option value="wosb">WOSB / EDWOSB</option>
+            </Select>
+          </div>
+          <div className="@min-[1260px]:col-span-1 @4xl:col-span-2">
+            <Label htmlFor="deadline">Response due</Label>
+            <Select id="deadline" name="deadline" defaultValue={params.deadline ?? "open"}>
+              <option value="open">Open (not past)</option>
+              <option value="7">Within 7 days</option>
+              <option value="14">Within 14 days</option>
+              <option value="30">Within 30 days</option>
+              <option value="60">Within 60 days</option>
+              <option value="any">Any, incl. past</option>
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="sort">Sort</Label>
+            <Select id="sort" name="sort" defaultValue={params.sort ?? "relevance"}>
+              <option value="relevance">Relevance</option>
+              <option value="deadline">Deadline</option>
+              <option value="posted">Newest</option>
+            </Select>
+          </div>
+          <div className="col-span-2 flex items-end gap-2 @2xl:col-span-4 @4xl:col-span-1">
+            <Button type="submit">Search</Button>
+            <Button asChild variant="ghost">
+              <Link href="/app/opportunities">Reset</Link>
+            </Button>
+          </div>
+        </form>
+      </Card>
       <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0 space-y-3">
-          <Card className="p-3">
-            <form
-              method="get"
-              className="grid grid-cols-2 gap-x-3 gap-y-3 md:grid-cols-4 xl:grid-cols-[minmax(220px,2fr)_minmax(180px,1.5fr)_88px_100px_minmax(150px,1fr)_minmax(150px,1fr)_minmax(120px,0.8fr)_auto]"
-            >
-              <div className="col-span-2 md:col-span-2 xl:col-span-1">
-                <Label htmlFor="q">Search</Label>
-                <div className="relative">
-                  <Search className="text-muted-foreground pointer-events-none absolute top-2 left-2 size-4" />
-                  <Input
-                    id="q"
-                    name="q"
-                    defaultValue={params.q}
-                    placeholder="Title, solicitation #, keywords"
-                    className="pl-7"
-                  />
-                </div>
-              </div>
-              <div className="col-span-2 md:col-span-2 xl:col-span-1">
-                <Label htmlFor="agency">Agency</Label>
-                <Select id="agency" name="agency" defaultValue={params.agency ?? ""}>
-                  <option value="">All agencies</option>
-                  {agencies.map((a) => (
-                    <option key={a.agency} value={a.agency!}>
-                      {a.agency}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <Label htmlFor="state">State</Label>
-                <Input
-                  id="state"
-                  name="state"
-                  maxLength={2}
-                  defaultValue={params.state}
-                  placeholder="FL"
-                  className="uppercase"
-                />
-              </div>
-              <div>
-                <Label htmlFor="naics">NAICS</Label>
-                <Input
-                  id="naics"
-                  name="naics"
-                  maxLength={6}
-                  defaultValue={params.naics}
-                  placeholder="2373"
-                  inputMode="numeric"
-                />
-              </div>
-              <div>
-                <Label htmlFor="setAside">Set-aside</Label>
-                <Select id="setAside" name="setAside" defaultValue={params.setAside ?? "any"}>
-                  <option value="any">Any</option>
-                  <option value="none">None / unrestricted</option>
-                  <option value="small">Small business</option>
-                  <option value="8a">8(a)</option>
-                  <option value="hubzone">HUBZone</option>
-                  <option value="sdvosb">SDVOSB</option>
-                  <option value="wosb">WOSB / EDWOSB</option>
-                </Select>
-              </div>
-              <div>
-                <Label htmlFor="deadline">Response due</Label>
-                <Select id="deadline" name="deadline" defaultValue={params.deadline ?? "open"}>
-                  <option value="open">Open (not past)</option>
-                  <option value="7">Within 7 days</option>
-                  <option value="14">Within 14 days</option>
-                  <option value="30">Within 30 days</option>
-                  <option value="60">Within 60 days</option>
-                  <option value="any">Any, incl. past</option>
-                </Select>
-              </div>
-              <div>
-                <Label htmlFor="sort">Sort</Label>
-                <Select id="sort" name="sort" defaultValue={params.sort ?? "relevance"}>
-                  <option value="relevance">Relevance</option>
-                  <option value="deadline">Deadline</option>
-                  <option value="posted">Newest</option>
-                </Select>
-              </div>
-              <div className="col-span-2 flex items-end gap-2 md:col-span-4 xl:col-span-1">
-                <Button type="submit">Search</Button>
-                <Button asChild variant="ghost">
-                  <Link href="/app/opportunities">Reset</Link>
-                </Button>
-              </div>
-            </form>
-          </Card>
-
           <Card>
             <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 text-xs">
               <span>
