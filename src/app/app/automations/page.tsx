@@ -6,8 +6,8 @@ import { requireSession } from "@/server/session";
 import { can } from "@/server/auth/rbac";
 import { TRIGGER_INFO, type AutomationAction } from "@/server/automation/schema";
 import { SIGNATURE_HEADER } from "@/server/automation/webhook-security";
-import { formatDateTime, titleCase } from "@/lib/utils";
-import { EmptyState, EXEC_TONES, PageHeader, StatusBadge, TabNav } from "@/components/app/primitives";
+import { formatDateTime, requestNow, titleCase } from "@/lib/utils";
+import { EmptyState, EXEC_TONES, PageHeader, Stat, StatusBadge, TabNav } from "@/components/app/primitives";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ActionButton } from "@/components/ui/form";
@@ -34,7 +34,11 @@ const ACTION_LABEL: Record<string, string> = {
   document: "Document",
 };
 
-export default async function AutomationsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function AutomationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string; status?: string }>;
+}) {
   const { ctx } = await requireSession();
   const sp = await searchParams;
   const tab = ["history", "webhooks", "email"].includes(sp.tab ?? "") ? sp.tab! : "rules";
@@ -186,7 +190,7 @@ export default async function AutomationsPage({ searchParams }: { searchParams: 
           )}
         </Card>
       ) : null}
-      {tab === "history" ? <History orgId={ctx.orgId} manage={manage} /> : null}
+      {tab === "history" ? <History orgId={ctx.orgId} manage={manage} status={sp.status} /> : null}
       {tab === "webhooks" ? (
         <div className="space-y-4">
           <Card>
@@ -267,9 +271,22 @@ export default async function AutomationsPage({ searchParams }: { searchParams: 
   );
 }
 
-async function History({ orgId, manage }: { orgId: string; manage: boolean }) {
+const EXEC_STATUSES = ["SUCCEEDED", "FAILED", "SKIPPED", "RUNNING", "PENDING"] as const;
+
+async function History({ orgId, manage, status }: { orgId: string; manage: boolean; status?: string }) {
+  const filter = (EXEC_STATUSES as readonly string[]).includes(status ?? "")
+    ? (status as (typeof EXEC_STATUSES)[number])
+    : undefined;
+  const since = new Date(requestNow() - 30 * 86_400_000);
+  const counts = await db.automationExecution.groupBy({
+    by: ["status"],
+    where: { orgId, createdAt: { gte: since } },
+    _count: true,
+  });
+  const countOf = (s: string) => counts.find((c) => c.status === s)?._count ?? 0;
+  const total = counts.reduce((a, c) => a + c._count, 0);
   const execs = await db.automationExecution.findMany({
-    where: { orgId },
+    where: { orgId, ...(filter ? { status: filter } : {}) },
     include: {
       rule: { select: { id: true, name: true } },
       event: { select: { trigger: true, payload: true } },
@@ -278,86 +295,118 @@ async function History({ orgId, manage }: { orgId: string; manage: boolean }) {
     take: 150,
   });
   return (
-    <Card>
-      {execs.length === 0 ? (
-        <EmptyState title="No executions yet" />
-      ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH>When</TH>
-              <TH>Rule</TH>
-              <TH>Event</TH>
-              <TH>Status</TH>
-              <TH numeric>Attempts</TH>
-              <TH>Result</TH>
-              <TH />
-            </TR>
-          </THead>
-          <TBody>
-            {execs.map((e) => {
-              const results =
-                (e.results as
-                  | { type?: string; ok?: boolean; detail?: string; reason?: string }[]
-                  | { reason?: string }
-                  | null) ?? null;
-              return (
-                <TR key={e.id}>
-                  <TD className="text-xs whitespace-nowrap">{formatDateTime(e.createdAt)}</TD>
-                  <TD className="text-xs">
-                    <Link href={`/app/automations/${e.rule.id}`} className="hover:underline">
-                      {e.rule.name}
-                    </Link>
-                    {e.isTest ? (
-                      <Badge tone="purple" className="ml-1">
-                        Test
-                      </Badge>
-                    ) : null}
-                  </TD>
-                  <TD className="max-w-xs text-xs">
-                    <div className="font-medium">{TRIGGER_INFO[e.event.trigger].label}</div>
-                    <div className="text-muted-foreground truncate">
-                      {String((e.event.payload as { title?: string }).title ?? "")}
-                    </div>
-                  </TD>
-                  <TD>
-                    <StatusBadge value={e.status} map={EXEC_TONES} />
-                  </TD>
-                  <TD numeric>{e.attempts}</TD>
-                  <TD className="max-w-sm text-xs">
-                    {e.error ? <span className="text-destructive">{e.error}</span> : null}
-                    {Array.isArray(results) ? (
-                      <ul>
-                        {results.map((r, i) => (
-                          <li key={i} className={r.ok ? "" : "text-destructive"}>
-                            {titleCase(r.type ?? "")}: {r.detail}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : results?.reason ? (
-                      <span className="text-muted-foreground">Skipped: {results.reason}</span>
-                    ) : null}
-                  </TD>
-                  <TD>
-                    {manage && e.status === "FAILED" ? (
-                      <ActionButton
-                        action={retryExecutionAction}
-                        fields={{ id: e.id, ruleId: e.rule.id }}
-                        size="sm"
-                        variant="outline"
-                        success="Retried"
-                      >
-                        <RotateCcw /> Retry
-                      </ActionButton>
-                    ) : null}
-                  </TD>
-                </TR>
-              );
-            })}
-          </TBody>
-        </Table>
-      )}
-    </Card>
+    <>
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Executions (30 days)" value={total} />
+        <Stat
+          label="Succeeded"
+          value={countOf("SUCCEEDED")}
+          tone="good"
+          sub={total ? `${Math.round((countOf("SUCCEEDED") / total) * 100)}% of runs` : undefined}
+        />
+        <Stat
+          label="Failed"
+          value={countOf("FAILED")}
+          tone={countOf("FAILED") ? "bad" : "default"}
+          sub="Retry from the table below"
+        />
+        <Stat label="Skipped" value={countOf("SKIPPED")} sub="Conditions not met" />
+      </div>
+      <div className="mb-3 flex flex-wrap gap-2 text-xs" role="group" aria-label="Filter by status">
+        {[["", "All"], ...EXEC_STATUSES.map((x) => [x, x.charAt(0) + x.slice(1).toLowerCase()])].map(
+          ([v, l]) => (
+            <Link
+              key={v || "all"}
+              href={v ? `/app/automations?tab=history&status=${v}` : "/app/automations?tab=history"}
+              aria-current={(filter ?? "") === v ? "page" : undefined}
+              className={`rounded-full border px-3 py-1 ${(filter ?? "") === v ? "border-navy-600 bg-navy-50 text-navy-700 font-medium" : "bg-surface hover:text-foreground text-slate-600"}`}
+            >
+              {l}
+            </Link>
+          ),
+        )}
+      </div>
+      <Card>
+        {execs.length === 0 ? (
+          <EmptyState title="No executions yet" />
+        ) : (
+          <Table>
+            <THead>
+              <TR>
+                <TH>When</TH>
+                <TH>Rule</TH>
+                <TH>Event</TH>
+                <TH>Status</TH>
+                <TH numeric>Attempts</TH>
+                <TH>Result</TH>
+                <TH />
+              </TR>
+            </THead>
+            <TBody>
+              {execs.map((e) => {
+                const results =
+                  (e.results as
+                    | { type?: string; ok?: boolean; detail?: string; reason?: string }[]
+                    | { reason?: string }
+                    | null) ?? null;
+                return (
+                  <TR key={e.id}>
+                    <TD className="text-xs whitespace-nowrap">{formatDateTime(e.createdAt)}</TD>
+                    <TD className="text-xs">
+                      <Link href={`/app/automations/${e.rule.id}`} className="hover:underline">
+                        {e.rule.name}
+                      </Link>
+                      {e.isTest ? (
+                        <Badge tone="purple" className="ml-1">
+                          Test
+                        </Badge>
+                      ) : null}
+                    </TD>
+                    <TD className="max-w-xs text-xs">
+                      <div className="font-medium">{TRIGGER_INFO[e.event.trigger].label}</div>
+                      <div className="text-muted-foreground truncate">
+                        {String((e.event.payload as { title?: string }).title ?? "")}
+                      </div>
+                    </TD>
+                    <TD>
+                      <StatusBadge value={e.status} map={EXEC_TONES} />
+                    </TD>
+                    <TD numeric>{e.attempts}</TD>
+                    <TD className="max-w-sm text-xs">
+                      {e.error ? <span className="text-destructive">{e.error}</span> : null}
+                      {Array.isArray(results) ? (
+                        <ul>
+                          {results.map((r, i) => (
+                            <li key={i} className={r.ok ? "" : "text-destructive"}>
+                              {titleCase(r.type ?? "")}: {r.detail}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : results?.reason ? (
+                        <span className="text-muted-foreground">Skipped: {results.reason}</span>
+                      ) : null}
+                    </TD>
+                    <TD>
+                      {manage && e.status === "FAILED" ? (
+                        <ActionButton
+                          action={retryExecutionAction}
+                          fields={{ id: e.id, ruleId: e.rule.id }}
+                          size="sm"
+                          variant="outline"
+                          success="Retried"
+                        >
+                          <RotateCcw /> Retry
+                        </ActionButton>
+                      ) : null}
+                    </TD>
+                  </TR>
+                );
+              })}
+            </TBody>
+          </Table>
+        )}
+      </Card>
+    </>
   );
 }
 

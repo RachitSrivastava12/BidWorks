@@ -8,7 +8,7 @@ import { getEstimate } from "@/server/services/estimates";
 import { calculateEstimate } from "@/server/estimating/engine";
 import { dec, formatPct, formatUSD } from "@/lib/money";
 import { formatDateTime, titleCase } from "@/lib/utils";
-import { EST_TONES, PageHeader, StatusBadge } from "@/components/app/primitives";
+import { EST_TONES, PageHeader, Progress, Stat, StatusBadge } from "@/components/app/primitives";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ActionButton } from "@/components/ui/form";
@@ -125,7 +125,38 @@ export default async function EstimatePage({
           </>
         }
       />
-      <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
+      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <Stat label="Bid price" value={formatUSD(t.totalPrice)} sub="Calculated on the server" />
+        <Stat
+          label="Total cost"
+          value={formatUSD(t.totalCost)}
+          sub={`Direct ${formatUSD(t.directCost, { compact: true })}`}
+        />
+        <Stat
+          label="Profit"
+          value={formatUSD(t.profitAmount)}
+          sub={`${dec(v.profitPct).toString()}% markup input`}
+        />
+        <Stat label="Markup" value={formatPct(t.markupPct, 2)} sub="Profit ÷ total cost" />
+        <Stat
+          label="Gross margin"
+          value={formatPct(t.grossMarginPct, 2)}
+          sub="Profit ÷ bid price"
+          tone="good"
+        />
+        <Stat
+          label="Approval"
+          value={<StatusBadge value={v.status} map={EST_TONES} />}
+          sub={
+            v.approvedAt
+              ? `By ${names.get(v.approvedById ?? "") ?? "—"} · ${formatDateTime(v.approvedAt)}`
+              : v.status === "PENDING_APPROVAL"
+                ? "Awaiting Finance/Admin"
+                : `Version ${v.versionNumber}`
+          }
+        />
+      </div>
+      <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-4">
           <Card>
             <CardHeader
@@ -196,6 +227,26 @@ export default async function EstimatePage({
               <CardBody className="h-64">
                 <HorizontalValueChart data={breakdown} labelWidth={110} />
               </CardBody>
+              <CardBody className="border-t pt-4">
+                <ul className="space-y-2.5">
+                  {breakdown.map((b) => {
+                    const pct = t.directCost.isZero() ? 0 : (b.value / t.directCost.toNumber()) * 100;
+                    return (
+                      <li
+                        key={b.key}
+                        className="grid grid-cols-[110px_1fr_88px_44px] items-center gap-3 text-[12.5px]"
+                      >
+                        <span className="truncate text-slate-700">{b.key}</span>
+                        <Progress value={pct} label={`${b.key} share of direct cost`} />
+                        <span className="tabular text-right font-medium">
+                          {formatUSD(b.value, { compact: true })}
+                        </span>
+                        <span className="tabular text-right text-slate-600">{pct.toFixed(0)}%</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </CardBody>
             </Card>
             <Card>
               <CardHeader title="Versions" />
@@ -238,7 +289,7 @@ export default async function EstimatePage({
           ) : null}
         </div>
 
-        <div className="space-y-4">
+        <div className="grid content-start gap-5 md:grid-cols-2 2xl:grid-cols-1">
           <Card>
             <CardHeader
               title="Pricing"

@@ -83,6 +83,18 @@ export default async function ProjectPage({
   const path = `/app/projects/${p.id}`;
   const W = can(ctx.role, "project:write");
   const next = PROJECT_STATUSES.filter((s) => canMoveProject(p.status, s));
+  const endDate = p.revisedEndDate ?? p.plannedEndDate;
+  const timePct =
+    p.startDate && endDate && endDate > p.startDate
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            ((requestNow() - p.startDate.getTime()) / (endDate.getTime() - p.startDate.getTime())) * 100,
+          ),
+        )
+      : null;
+  const spentPct = f.percentSpent ? f.percentSpent.toNumber() : null;
   const pendingCOs = p.changeOrders.filter(
     (c) => c.status === "SUBMITTED" || c.status === "UNDER_REVIEW",
   ).length;
@@ -273,20 +285,68 @@ export default async function ProjectPage({
               </div>
             </CardBody>
           </Card>
-          <Card>
-            <CardHeader title="Team" />
-            <ul className="divide-y">
-              {p.members.map((m) => (
-                <li key={m.id} className="flex justify-between px-4 py-2 text-[13px]">
-                  <span>{names.get(m.userId) ?? "Former member"}</span>
-                  <span className="text-muted-foreground text-xs">{m.role}</span>
-                </li>
-              ))}
-              {p.members.length === 0 ? (
-                <li className="text-muted-foreground px-4 py-3 text-xs">No team members assigned.</li>
-              ) : null}
-            </ul>
-          </Card>
+          <div className="space-y-5">
+            <Card>
+              <CardHeader
+                title="Project health"
+                description="Work complete vs. budget spent vs. schedule elapsed"
+              />
+              <CardBody className="space-y-4">
+                {(
+                  [
+                    ["Work complete", p.percentComplete, "navy", "Reported progress"],
+                    [
+                      "Budget spent",
+                      spentPct,
+                      spentPct !== null && spentPct > 100
+                        ? "red"
+                        : spentPct !== null && spentPct >= 90
+                          ? "orange"
+                          : "navy",
+                      `${formatUSD(f.actual, { compact: true })} of ${formatUSD(f.budget, { compact: true })}`,
+                    ],
+                    [
+                      "Schedule elapsed",
+                      timePct,
+                      "navy",
+                      endDate ? `Planned end ${formatDate(endDate)}` : "No end date set",
+                    ],
+                  ] as [string, number | null, "navy" | "orange" | "red", string][]
+                ).map(([label, value, tone, sub]) => (
+                  <div key={label}>
+                    <div className="mb-1.5 flex items-baseline justify-between text-[12.5px]">
+                      <span className="font-medium text-slate-700">{label}</span>
+                      <span className="tabular font-semibold">
+                        {value === null ? "—" : `${value.toFixed(0)}%`}
+                      </span>
+                    </div>
+                    <Progress value={value ?? 0} tone={tone} label={label} />
+                    <p className="text-muted-foreground mt-1 text-[11.5px]">{sub}</p>
+                  </div>
+                ))}
+                {spentPct !== null && spentPct - p.percentComplete > 15 ? (
+                  <p className="rounded-md bg-amber-50 px-3 py-2 text-[12px] text-amber-900 ring-1 ring-amber-600/20">
+                    Spending is running {Math.round(spentPct - p.percentComplete)} points ahead of reported
+                    progress.
+                  </p>
+                ) : null}
+              </CardBody>
+            </Card>
+            <Card>
+              <CardHeader title="Team" />
+              <ul className="divide-y">
+                {p.members.map((m) => (
+                  <li key={m.id} className="flex justify-between px-4 py-2 text-[13px]">
+                    <span>{names.get(m.userId) ?? "Former member"}</span>
+                    <span className="text-muted-foreground text-xs">{m.role}</span>
+                  </li>
+                ))}
+                {p.members.length === 0 ? (
+                  <li className="text-muted-foreground px-4 py-3 text-xs">No team members assigned.</li>
+                ) : null}
+              </ul>
+            </Card>
+          </div>
           <Card className="xl:col-span-3">
             <CardHeader title="Activity timeline" />
             <ol className="max-h-[420px] divide-y overflow-y-auto">

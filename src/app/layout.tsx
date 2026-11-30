@@ -19,7 +19,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         {children}
-        <Toaster position="bottom-right" richColors closeButton />
+        <Toaster
+          position="bottom-right"
+          richColors
+          closeButton
+          visibleToasts={4}
+          duration={4500}
+          toastOptions={{ className: "text-[13px]" }}
+        />
       </body>
     </html>
   );

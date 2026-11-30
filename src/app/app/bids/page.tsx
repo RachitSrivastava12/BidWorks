@@ -9,6 +9,7 @@ import { BID_STAGES, STAGE_LABELS, TRANSITIONS } from "@/server/bids/state-machi
 import { formatUSD } from "@/lib/money";
 import { cn, daysUntil, formatDate, initials, requestNow, titleCase } from "@/lib/utils";
 import { BID_STAGE_TONES, EmptyState, PageHeader, StatusBadge } from "@/components/app/primitives";
+import { Dot } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
@@ -63,7 +64,14 @@ export default async function BidsPage({
             }
           : where,
       orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }],
-      include: { _count: { select: { tasks: { where: { status: { not: "DONE" } } } } } },
+      include: {
+        _count: { select: { tasks: { where: { status: { not: "DONE" } } } } },
+        estimates: {
+          select: { versions: { orderBy: { versionNumber: "desc" }, take: 1, select: { totalPrice: true } } },
+          orderBy: { updatedAt: "desc" },
+          take: 1,
+        },
+      },
     }),
     db.membership.findMany({
       where: { orgId: ctx.orgId },
@@ -164,65 +172,112 @@ export default async function BidsPage({
       </form>
 
       {view === "board" ? (
-        <div className="-mx-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6">
-          <div className="grid min-w-[1400px] grid-cols-8 gap-3">
+        <div
+          className="-mx-4 [scrollbar-width:thin] overflow-x-auto px-4 pb-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
+          tabIndex={0}
+          role="region"
+          aria-label="Bid pipeline board — scroll horizontally to see all stages"
+        >
+          <div className="flex w-max gap-3">
             {BOARD.map((stage) => {
               const col = bids.filter((b) => b.stage === stage);
+              const closed = ["AWARDED", "LOST", "SUBMITTED"].includes(stage);
               return (
                 <section
                   key={stage}
                   aria-label={STAGE_LABELS[stage]}
-                  className="bg-muted/60 flex min-h-[200px] flex-col rounded-lg"
+                  className="flex min-h-[260px] w-[272px] shrink-0 flex-col rounded-xl border border-slate-200/80 bg-slate-100/70"
                 >
-                  <header className="flex items-center justify-between px-3 py-2">
-                    <h2 className="text-charcoal text-xs font-semibold tracking-wide uppercase">
-                      {STAGE_LABELS[stage]}
-                    </h2>
-                    <span className="text-muted-foreground tabular text-[11px]">{col.length}</span>
+                  <header className="flex items-start justify-between gap-2 border-b border-slate-200/80 px-3.5 pt-3 pb-2.5">
+                    <div className="min-w-0">
+                      <h2 className="flex items-center gap-2 text-[12.5px] font-semibold text-slate-800">
+                        <Dot tone={BID_STAGE_TONES[stage]} /> {STAGE_LABELS[stage]}
+                      </h2>
+                      <p className="tabular mt-0.5 text-[11.5px] text-slate-600">
+                        {formatUSD(total(stage), { compact: true })} total
+                      </p>
+                    </div>
+                    <span className="tabular rounded-full bg-white px-2 text-[11.5px] leading-5 font-semibold text-slate-700 ring-1 ring-slate-200">
+                      {col.length}
+                    </span>
                   </header>
-                  <div className="text-muted-foreground tabular px-3 pb-1 text-[11px]">
-                    {formatUSD(total(stage), { compact: true })}
-                  </div>
                   <ol className="flex-1 space-y-2 p-2">
                     {col.map((b) => {
                       const d = daysUntil(b.dueAt);
+                      const urgent = !closed && d !== null && d >= 0 && d <= 3;
+                      const estimatePrice = b.estimates[0]?.versions[0]?.totalPrice;
+                      const value =
+                        b.awardAmount ??
+                        b.bidValue ??
+                        (estimatePrice && !estimatePrice.isZero() ? estimatePrice : null);
+                      const valueLabel = b.awardAmount
+                        ? "Award"
+                        : b.bidValue
+                          ? "Bid value"
+                          : value
+                            ? "Estimate"
+                            : "Bid value";
                       return (
-                        <li key={b.id} className="bg-surface rounded-md border p-2.5 shadow-xs">
+                        <li
+                          key={b.id}
+                          className="group bg-surface relative rounded-lg border border-slate-200 p-3 shadow-[0_1px_2px_rgba(16,24,40,0.05)] transition-shadow hover:shadow-md"
+                        >
                           <Link
                             href={`/app/bids/${b.id}`}
-                            className="line-clamp-2 text-[13px] leading-snug font-medium hover:underline"
+                            className="line-clamp-2 text-[13px] leading-snug font-semibold text-slate-900 group-hover:underline"
                           >
                             {b.title}
                           </Link>
-                          <div className="text-muted-foreground mt-1 truncate text-[11px]">
-                            {b.agencyName ?? "—"}
+                          <div className="mt-1 truncate text-[12px] text-slate-600">
+                            {b.agencyName ?? "No agency"}
                           </div>
-                          <div className="mt-2 flex items-center justify-between text-[11px]">
-                            <span
-                              className={cn(
-                                "tabular",
-                                d !== null &&
-                                  d >= 0 &&
-                                  d <= 3 &&
-                                  !["AWARDED", "LOST", "SUBMITTED"].includes(b.stage)
-                                  ? "text-destructive font-semibold"
-                                  : "text-muted-foreground",
-                              )}
-                            >
-                              {b.dueAt ? `Due ${formatDate(b.dueAt).replace(/, \d{4}$/, "")}` : "No due date"}
-                            </span>
-                            <span className="tabular font-medium">
-                              {(b.awardAmount ?? b.bidValue)
-                                ? formatUSD(b.awardAmount ?? b.bidValue, { compact: true })
-                                : ""}
-                            </span>
+                          <div className="mt-3 flex items-end justify-between gap-2">
+                            <div>
+                              <div className="text-[10.5px] font-medium tracking-wide text-slate-500 uppercase">
+                                {valueLabel}
+                              </div>
+                              <div
+                                className={cn(
+                                  "tabular text-[15px] font-semibold",
+                                  value ? "text-slate-900" : "text-slate-400",
+                                )}
+                              >
+                                {value ? formatUSD(value, { compact: true }) : "Not priced"}
+                              </div>
+                            </div>
+                            {b.dueAt ? (
+                              <span
+                                className={cn(
+                                  "tabular rounded-md px-1.5 py-0.5 text-[11.5px] font-medium",
+                                  urgent
+                                    ? "bg-red-50 text-red-700 ring-1 ring-red-600/20"
+                                    : closed
+                                      ? "text-slate-500"
+                                      : "bg-slate-100 text-slate-700",
+                                )}
+                                title={`Due ${formatDate(b.dueAt)}`}
+                              >
+                                {closed
+                                  ? formatDate(b.dueAt).replace(/, \d{4}$/, "")
+                                  : d !== null && d < 0
+                                    ? "Past due"
+                                    : d === 0
+                                      ? "Due today"
+                                      : `${d}d · ${formatDate(b.dueAt).replace(/, \d{4}$/, "")}`}
+                              </span>
+                            ) : (
+                              <span className="text-[11.5px] text-slate-400">No due date</span>
+                            )}
                           </div>
-                          <div className="mt-2 flex items-center justify-between">
-                            <span
-                              className="bg-navy-50 text-navy-700 grid size-5 place-items-center rounded-full text-[9px] font-semibold"
-                              title={b.ownerId ? names.get(b.ownerId) : "Unassigned"}
-                            >
-                              {b.ownerId ? initials(names.get(b.ownerId) ?? "?") : "–"}
+                          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2">
+                            <span className="flex items-center gap-1.5 text-[11.5px] text-slate-600">
+                              <span
+                                className="bg-navy-50 text-navy-700 grid size-5 place-items-center rounded-full text-[9px] font-semibold"
+                                aria-hidden
+                              >
+                                {b.ownerId ? initials(names.get(b.ownerId) ?? "?") : "–"}
+                              </span>
+                              {b.ownerId ? (names.get(b.ownerId) ?? "Former member") : "Unassigned"}
                             </span>
                             {writable ? (
                               <StageMover
@@ -238,15 +293,18 @@ export default async function BidsPage({
                       );
                     })}
                     {col.length === 0 ? (
-                      <li className="text-muted-foreground py-6 text-center text-[11px]">No bids</li>
+                      <li className="rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-[12px] text-slate-500">
+                        No bids in this stage
+                      </li>
                     ) : null}
                   </ol>
                 </section>
               );
             })}
           </div>
-          <p className="text-muted-foreground mt-2 text-[11px]">
-            No-bid and cancelled pursuits are listed in the table view.
+          <p className="text-muted-foreground mt-3 text-[12px]">
+            No-bid and cancelled pursuits are listed in the table view. Scroll sideways (or use Shift + mouse
+            wheel) to see every stage.
           </p>
         </div>
       ) : (

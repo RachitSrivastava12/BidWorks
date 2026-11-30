@@ -4,9 +4,17 @@ import type { ProjectStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireSession } from "@/server/session";
 import { PROJECT_STATUSES } from "@/server/projects/categories";
-import { formatUSD, ratioPct } from "@/lib/money";
+import { formatUSD, ratioPct, sum } from "@/lib/money";
 import { formatDate, titleCase } from "@/lib/utils";
-import { EmptyState, PageHeader, Progress, PROJECT_TONES, StatusBadge } from "@/components/app/primitives";
+import {
+  BudgetMeter,
+  EmptyState,
+  PageHeader,
+  Progress,
+  PROJECT_TONES,
+  Stat,
+  StatusBadge,
+} from "@/components/app/primitives";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -38,14 +46,62 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
     }),
     db.project.groupBy({ by: ["status"], where: { orgId: ctx.orgId }, _count: true }),
   ]);
+  // Portfolio summary (all non-completed projects, independent of the status filter)
+  const [active, pendingCOs] = await Promise.all([
+    db.project.findMany({
+      where: { orgId: ctx.orgId, status: { not: "COMPLETED" } },
+      select: { id: true, revisedContractValue: true, revisedBudget: true, percentComplete: true },
+    }),
+    db.changeOrder.aggregate({
+      where: { orgId: ctx.orgId, status: { in: ["SUBMITTED", "UNDER_REVIEW"] } },
+      _count: true,
+      _sum: { costImpact: true },
+    }),
+  ]);
   const spent = new Map(costs.map((c) => [c.projectId, c._sum.amount ?? 0]));
   const countOf = (s: string) => counts.find((c) => c.status === s)?._count ?? 0;
+  const contract = sum(active.map((p) => p.revisedContractValue));
+  const budget = sum(active.map((p) => p.revisedBudget));
+  const actual = sum(active.map((p) => spent.get(p.id) ?? 0));
+  const atRisk = active.filter((p) => {
+    const r = ratioPct(spent.get(p.id) ?? 0, p.revisedBudget);
+    return r !== null && r.greaterThanOrEqualTo(90);
+  }).length;
+  const avgProgress = active.length
+    ? Math.round(active.reduce((a, p) => a + p.percentComplete, 0) / active.length)
+    : 0;
   return (
     <>
       <PageHeader
         title="Projects"
         description="Awarded work from pre-construction through closeout. Projects are created by converting an awarded bid."
       />
+      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <Stat label="Projects in progress" value={active.length} sub={`Avg. ${avgProgress}% complete`} />
+        <Stat
+          label="Revised contract value"
+          value={formatUSD(contract, { compact: true })}
+          sub="Includes approved change orders"
+        />
+        <Stat label="Revised budget" value={formatUSD(budget, { compact: true })} />
+        <Stat
+          label="Actual cost to date"
+          value={formatUSD(actual, { compact: true })}
+          sub={budget.isZero() ? undefined : `${ratioPct(actual, budget)?.toFixed(1)}% of budget`}
+        />
+        <Stat
+          label="Pending change orders"
+          value={pendingCOs._count}
+          sub={formatUSD(pendingCOs._sum.costImpact ?? 0, { compact: true })}
+          tone={pendingCOs._count ? "warn" : "default"}
+        />
+        <Stat
+          label="At or over 90% of budget"
+          value={atRisk}
+          tone={atRisk ? "bad" : "good"}
+          definition="Projects whose actual cost is at least 90% of revised budget"
+        />
+      </div>
       <div className="mb-3 flex flex-wrap gap-2 text-xs">
         <Link
           href="/app/projects"
@@ -86,7 +142,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                 <TH numeric>Revised contract</TH>
                 <TH numeric>Budget</TH>
                 <TH numeric>Actual cost</TH>
-                <TH numeric>% spent</TH>
+                <TH>Budget spent</TH>
                 <TH>Planned end</TH>
               </TR>
             </THead>
@@ -99,8 +155,8 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                       <Link href={`/app/projects/${p.id}`} className="font-medium hover:underline">
                         {p.name}
                       </Link>
-                      <div className="text-muted-foreground flex items-center gap-1.5 font-mono text-[11px]">
-                        {p.number}
+                      <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span className="font-mono">{p.number}</span>
                         {p._count.changeOrders ? (
                           <Badge tone="amber">{p._count.changeOrders} CO pending</Badge>
                         ) : null}
@@ -120,17 +176,11 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                     <TD numeric>{formatUSD(p.revisedContractValue)}</TD>
                     <TD numeric>{formatUSD(p.revisedBudget)}</TD>
                     <TD numeric>{formatUSD(spent.get(p.id) ?? 0)}</TD>
-                    <TD
-                      numeric
-                      className={
-                        pct && pct.greaterThan(100)
-                          ? "text-destructive font-semibold"
-                          : pct && pct.greaterThanOrEqualTo(90)
-                            ? "text-warning"
-                            : ""
-                      }
-                    >
-                      {pct ? `${pct.toFixed(1)}%` : "—"}
+                    <TD className="w-40">
+                      <BudgetMeter
+                        spentPct={pct ? pct.toNumber() : null}
+                        label={`${p.number} budget spent`}
+                      />
                     </TD>
                     <TD className="text-xs whitespace-nowrap">
                       {formatDate(p.revisedEndDate ?? p.plannedEndDate)}

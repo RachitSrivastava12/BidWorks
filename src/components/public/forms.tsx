@@ -13,7 +13,7 @@ function Submit({ children }: { children: React.ReactNode }) {
     <button
       type="submit"
       disabled={pending}
-      className="bg-accent inline-flex items-center gap-2 rounded-md px-5 py-2.5 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60"
+      className="bg-accent inline-flex items-center gap-2 rounded-sm px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-orange-600 disabled:opacity-60"
     >
       {pending ? <Loader2 className="size-4 animate-spin" /> : null} {children}
     </button>
@@ -36,7 +36,7 @@ function F({
   const err = state && !state.ok ? state.fieldErrors?.[name] : undefined;
   return (
     <div className={className}>
-      <Label htmlFor={`p-${name}`} className="text-sm">
+      <Label htmlFor={`p-${name}`} className="text-navy-950 text-sm font-medium">
         {label}
       </Label>
       <children.type
@@ -45,7 +45,7 @@ function F({
         name={name}
         aria-invalid={err ? true : undefined}
         aria-describedby={err ? `p-${name}-e` : undefined}
-        className={cn("h-10 text-sm", children.props.className as string)}
+        className={cn("h-11 rounded-sm bg-white px-3 text-[15px]", children.props.className as string)}
       />
       {err ? (
         <p id={`p-${name}-e`} className="text-destructive mt-1 text-xs">

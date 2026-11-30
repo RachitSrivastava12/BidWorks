@@ -74,6 +74,14 @@ systems, county portals and email. The typical estimating office:
   capabilities, contact (validation, honeypot, timing check, rate limiting), subcontractor portal with uploads,
   private receipts and withdrawal.
 
+### Design & accessibility
+
+- **Design** — the public site uses an editorial industrial style (deep navy, warm white, charcoal, restrained
+  orange) with locally stored, optimized WebP photography from Wikimedia Commons under Creative Commons licenses,
+  credited on `/credits` and in [IMAGE-CREDITS.md](IMAGE-CREDITS.md) and always labeled as representative. The
+  internal app uses grouped navigation, responsive KPI grids, status badges with indicators, horizontally
+  scrollable tables/boards, skeleton loading states, reduced-motion support and visible keyboard focus.
+
 ## Architecture
 
 A **modular monolith**: one Next.js 16 App Router application (public site + internal app + API routes + server

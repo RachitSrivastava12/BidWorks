@@ -16,6 +16,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/capabilities",
     "/contact",
     "/subcontractors",
+    "/credits",
   ];
   const [projects, quotes] = await Promise.all([
     listPublishedProjects(200).catch(() => []),

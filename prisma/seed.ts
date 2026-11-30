@@ -1506,6 +1506,31 @@ async function main() {
     );
   }
 
+  // ── Administrator work queue (demo) ────────────────────────────────────────
+  for (const [title, bidId, projectId, due] of [
+    ["Approve SR 5 bid price before submission deadline review", bE.id, undefined, 1],
+    ["Sign subcontract for MOT on county parks resurfacing", bF.id, undefined, 2],
+    ["Review change order #2 (campground striping) with finance", undefined, pA.id, 3],
+    ["Renew county vendor registration (expires in 25 days)", undefined, undefined, 7],
+    ["Confirm bonding capacity letter for Q1 pursuits", undefined, undefined, -1],
+  ] as const) {
+    await createTask(admin, { title, bidId, projectId, assigneeId: users.ADMIN, dueAt: day(due) });
+  }
+
+  // Keep the demo inbox realistic: only the most recent notifications stay unread.
+  for (const userId of Object.values(users)) {
+    const keep = await db.notification.findMany({
+      where: { orgId: org.id, userId, readAt: null },
+      orderBy: { createdAt: "desc" },
+      take: 6,
+      select: { id: true },
+    });
+    await db.notification.updateMany({
+      where: { orgId: org.id, userId, readAt: null, id: { notIn: keep.map((n) => n.id) } },
+      data: { readAt: new Date() },
+    });
+  }
+
   // ── Second organization (tenant-isolation demo) ─────────────────────────────
   const other = await db.organization.create({
     data: {

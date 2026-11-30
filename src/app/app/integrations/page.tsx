@@ -22,11 +22,61 @@ import { ImportExpensesForm, IntegrationSettingsForm, SamKeyForm } from "./clien
 
 export const metadata: Metadata = { title: "Integrations" };
 
+function connState(c: IntegrationConnection | null) {
+  if (!c || c.status === "DISCONNECTED")
+    return {
+      tone: "neutral" as const,
+      label: "Not connected",
+      detail: "No credentials stored. Nothing is sent to this service.",
+      bar: "border-l-slate-300",
+    };
+  if (c.status === "ERROR")
+    return {
+      tone: "red" as const,
+      label: "Needs attention",
+      detail: "The last request failed or access was revoked. Reconnect to restore.",
+      bar: "border-l-red-500",
+    };
+  if (c.mode === "DEMO")
+    return {
+      tone: "purple" as const,
+      label: "Demo adapter — not live",
+      detail:
+        "Runs entirely inside BidWorks. No external account is contacted and no real records are created.",
+      bar: "border-l-violet-500",
+    };
+  if (c.mode === "SANDBOX")
+    return {
+      tone: "amber" as const,
+      label: "Sandbox connected",
+      detail: "Connected to a provider sandbox through OAuth. Records created there are test data.",
+      bar: "border-l-amber-500",
+    };
+  return {
+    tone: "green" as const,
+    label: "Live account connected",
+    detail: "Connected through OAuth to a real account. Writes still require explicit approval.",
+    bar: "border-l-emerald-500",
+  };
+}
+
 function ConnBadge({ c }: { c: IntegrationConnection | null }) {
-  if (!c || c.status === "DISCONNECTED") return <Badge>Not connected</Badge>;
-  if (c.status === "ERROR") return <Badge tone="red">Error — reconnect</Badge>;
-  if (c.mode === "DEMO") return <Badge tone="purple">Demo adapter (not live)</Badge>;
-  return <Badge tone="green">Connected · {c.mode === "LIVE" ? "live" : "sandbox"}</Badge>;
+  const st = connState(c);
+  return (
+    <Badge tone={st.tone} dot>
+      {st.label}
+    </Badge>
+  );
+}
+
+function ConnPanel({ c }: { c: IntegrationConnection | null }) {
+  const st = connState(c);
+  return (
+    <div className={`rounded-md border border-l-4 bg-slate-50/70 px-3 py-2.5 ${st.bar}`}>
+      <p className="text-foreground text-[12.5px] font-semibold">{st.label}</p>
+      <p className="text-muted-foreground mt-0.5 text-[12px] leading-relaxed">{st.detail}</p>
+    </div>
+  );
 }
 
 export default async function IntegrationsPage({
@@ -135,6 +185,7 @@ export default async function IntegrationsPage({
             actions={<ConnBadge c={google} />}
           />
           <CardBody className="space-y-3 text-[13px]">
+            <ConnPanel c={google} />
             <p className="text-muted-foreground text-xs">
               Least-privilege scopes:{" "}
               {GOOGLE_SCOPES.filter((s) => s.startsWith("https"))
@@ -212,6 +263,7 @@ export default async function IntegrationsPage({
             actions={<ConnBadge c={qbo} />}
           />
           <CardBody className="space-y-3 text-[13px]">
+            <ConnPanel c={qbo} />
             <p className="text-muted-foreground text-xs">
               Writes to QuickBooks happen only when a Finance or Admin user approves a specific request below.
               Expense import is read-only.

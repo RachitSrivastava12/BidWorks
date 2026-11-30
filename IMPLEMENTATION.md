@@ -66,6 +66,32 @@
 | `git diff --check`                                                                          | ✅                                                                                                |
 | GitHub Actions CI                                                                           | [~] defined, YAML-validated; not executed on GitHub from this environment                         |
 
+## Frontend design refinement (2026-11-30)
+
+- [x] Public site redesign: photographic hero, company overview, service-line cards, featured portfolio (DB),
+      government capabilities (DB identifiers + credentials), delivery process, open subcontractor scopes (DB),
+      contact band, multi-column footer; redesigned service, federal, portfolio (with service filter), project,
+      capabilities, about, contact, portal and request pages; new `/credits` page
+- [x] Photography: 8 Wikimedia Commons images (CC BY 2.0 / CC BY-SA 3.0 / 4.0), license verified via API,
+      resized to WebP (≈30–350 KB), explicit dimensions (no layout shift), every use labeled "Representative photo"
+      and credited (`src/content/photos.ts`, `IMAGE-CREDITS.md`); no `sharp` dependency added
+- [x] Internal polish: grouped sidebar with active indicator and white focus ring, sticky header with org/role,
+      page headers with breadcrumbs, refined tables (scroll regions are focusable), dot status badges, cards,
+      dialogs (scrollable body, subtle motion), toasts, skeleton loading, dashed empty states, 36 px controls
+- [x] Overview: responsive KPI grid, admin demo tasks seeded, unread notifications trimmed to the 6 most recent,
+      overdue tasks detected by timestamp
+- [x] Opportunities: wider filters (no truncated selects), readable titles; relevance & sample labels kept
+- [x] Bid pipeline: fixed-width columns in a keyboard-focusable horizontal scroll region; value (bid, award or
+      latest estimate) and deadline countdown prominent; validated transitions unchanged
+- [x] Estimates: summary strip (price, cost, profit, markup, gross margin, approval), category share bars,
+      full-width line-item editor below 2xl
+- [x] Projects: portfolio metrics (contract, budget, actual, pending COs, at-risk), budget meters, project health
+      card (work complete vs budget spent vs schedule elapsed)
+- [x] Automations: 30-day execution summary and status filter; Integrations: explicit live/sandbox/demo/
+      not-connected/error states
+- [x] Responsiveness: no page overflow at 375/768/1024/1280/1440/1920 (fixed grid `min-width`, header wrapping,
+      absolutely positioned screen-reader labels escaping scroll regions); reduced-motion CSS
+
 ## Remaining limitations / next steps
 
 - Live verification of SAM.gov, Google and QuickBooks requires credentials (see INTEGRATIONS.md).

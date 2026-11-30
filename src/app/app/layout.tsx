@@ -16,38 +16,46 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   });
   return (
     <div className="min-h-screen">
+      <a
+        href="#app-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:shadow"
+      >
+        Skip to content
+      </a>
       <Sidebar orgName={s.org.name} isDemo={s.org.isDemo} />
-      <div className="lg:pl-56">
-        <header className="bg-surface/95 sticky top-0 z-20 flex h-12 items-center justify-end gap-2 border-b px-4 backdrop-blur">
+      <div className="lg:pl-60">
+        <header className="bg-surface/90 supports-[backdrop-filter]:bg-surface/75 sticky top-0 z-20 flex h-14 items-center justify-end gap-1 border-b px-4 backdrop-blur sm:px-6">
           <Link
             href="/app/notifications"
-            className="text-charcoal hover:bg-muted relative rounded-md p-1.5"
+            className="hover:bg-muted hover:text-foreground relative rounded-md p-2 text-slate-600"
             aria-label={`Notifications${unread ? ` (${unread} unread)` : ""}`}
           >
             <Bell className="size-[18px]" />
             {unread ? (
-              <span className="bg-accent tabular absolute -top-0.5 -right-0.5 min-w-4 rounded-full px-1 text-center text-[10px] leading-4 font-semibold text-white">
+              <span className="bg-accent tabular ring-surface absolute top-0.5 right-0.5 min-w-4 rounded-full px-1 text-center text-[10px] leading-4 font-semibold text-white ring-2">
                 {unread > 99 ? "99+" : unread}
               </span>
             ) : null}
           </Link>
-          <div className="bg-border mx-1 h-5 w-px" />
-          <div className="flex items-center gap-2">
+          <div className="bg-border mx-2 h-6 w-px" aria-hidden />
+          <div className="flex items-center gap-2.5">
             <span
-              className="bg-navy-100 text-navy-800 grid size-7 place-items-center rounded-full text-[11px] font-semibold"
+              className="bg-navy-100 text-navy-800 grid size-8 place-items-center rounded-full text-[11.5px] font-semibold"
               aria-hidden
             >
               {initials(s.user.name)}
             </span>
             <div className="hidden leading-tight sm:block">
-              <div className="text-[13px] font-medium">{s.user.name}</div>
-              <div className="text-muted-foreground text-[11px]">{ROLE_LABELS[s.ctx.role]}</div>
+              <div className="text-foreground text-[13px] font-medium">{s.user.name}</div>
+              <div className="text-muted-foreground text-[11.5px]">
+                {ROLE_LABELS[s.ctx.role]} · {s.org.name}
+              </div>
             </div>
           </div>
           <form action={signOutAction}>
             <button
               type="submit"
-              className="text-muted-foreground hover:bg-muted hover:text-foreground ml-1 rounded-md p-1.5"
+              className="hover:bg-muted hover:text-foreground ml-1 rounded-md p-2 text-slate-600"
               aria-label="Sign out"
               title="Sign out"
             >
@@ -55,7 +63,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </button>
           </form>
         </header>
-        <main className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6">{children}</main>
+        <main id="app-main" className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
+          {children}
+        </main>
       </div>
     </div>
   );

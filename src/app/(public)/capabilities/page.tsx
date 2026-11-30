@@ -1,7 +1,9 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { getPublicCredentials, getPublicOrg, listPublishedProjects } from "@/server/public";
+import { PHOTOS } from "@/content/photos";
 import { titleCase } from "@/lib/utils";
-import { CTA, PageHero, Section } from "@/components/public/blocks";
+import { CTA, ContactBand, Container, DemoNote, PageHero } from "@/components/public/blocks";
 
 export const metadata: Metadata = {
   title: "Capabilities",
@@ -17,69 +19,122 @@ export default async function CapabilitiesPage() {
   ]);
   return (
     <>
-      <PageHero eyebrow="Capabilities" title="Capability overview" lead={org?.overview ?? ""}>
+      <PageHero
+        eyebrow="Capability statement"
+        title="Capabilities at a glance"
+        lead={org?.overview ?? undefined}
+      >
         <CTA href="/contact">Request a capability statement</CTA>
       </PageHero>
-      <Section>
-        <div className="grid gap-10 md:grid-cols-2">
-          <div>
-            <h2 className="text-navy-900 text-xl font-semibold">Core competencies</h2>
-            <ul className="text-charcoal/80 mt-3 list-disc space-y-1.5 pl-5 text-sm">
-              {org?.coreCompetencies.map((c) => (
-                <li key={c}>{c}</li>
-              ))}
-            </ul>
+      <section className="bg-white">
+        <Container className="grid gap-12 py-16 lg:grid-cols-12 lg:py-24">
+          <div className="min-w-0 space-y-14 lg:col-span-8">
+            <Block title="Core competencies">
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {org?.coreCompetencies.map((c) => (
+                  <li
+                    key={c}
+                    className="border-sand-dark bg-warm-white text-navy-950 flex gap-3 rounded-sm border p-4 text-[15px]"
+                  >
+                    <span aria-hidden className="bg-accent mt-2 size-1.5 shrink-0" />
+                    {c}
+                  </li>
+                ))}
+              </ul>
+            </Block>
+            <Block title="Differentiators">
+              <ol className="space-y-4">
+                {org?.differentiators.map((c, i) => (
+                  <li key={c} className="border-sand-dark text-charcoal flex gap-5 border-b pb-4 text-[15px]">
+                    <span className="font-mono text-sm text-orange-600">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    {c}
+                  </li>
+                ))}
+              </ol>
+            </Block>
+            <Block title="Past performance (illustrative)">
+              <div className="border-sand-dark overflow-x-auto rounded-sm border">
+                <table className="w-full min-w-[520px] text-left text-[15px]">
+                  <thead className="bg-sand/70 text-muted-foreground text-xs tracking-wide uppercase">
+                    <tr>
+                      <th scope="col" className="px-4 py-3 font-semibold">
+                        Project
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-semibold">
+                        Client type
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-semibold">
+                        Year
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-sand-dark divide-y">
+                    {projects.map((p) => (
+                      <tr key={p.publicSlug}>
+                        <td className="px-4 py-3">
+                          <Link
+                            href={`/projects/${p.publicSlug}`}
+                            className="text-navy-900 font-medium hover:underline"
+                          >
+                            {p.publicTitle}
+                          </Link>
+                        </td>
+                        <td className="text-charcoal/80 px-4 py-3">{p.publicClientLabel}</td>
+                        <td className="text-charcoal/80 px-4 py-3">{p.publicYear}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Block>
           </div>
-          <div>
-            <h2 className="text-navy-900 text-xl font-semibold">Differentiators</h2>
-            <ul className="text-charcoal/80 mt-3 list-disc space-y-1.5 pl-5 text-sm">
-              {org?.differentiators.map((c) => (
-                <li key={c}>{c}</li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <h2 className="text-navy-900 text-xl font-semibold">Company data</h2>
-            <dl className="mt-3 grid grid-cols-[140px_1fr] gap-y-1.5 text-sm">
-              <dt className="text-muted-foreground">UEI</dt>
-              <dd className="font-mono">{org?.uei}</dd>
-              <dt className="text-muted-foreground">CAGE</dt>
-              <dd className="font-mono">{org?.cageCode}</dd>
-              <dt className="text-muted-foreground">NAICS</dt>
-              <dd className="font-mono">{org?.naicsCodes.join(", ")}</dd>
-              <dt className="text-muted-foreground">Service area</dt>
-              <dd>{org?.serviceStates.join(", ")}</dd>
-            </dl>
-          </div>
-          <div>
-            <h2 className="text-navy-900 text-xl font-semibold">Credentials (as recorded)</h2>
-            <ul className="text-charcoal/80 mt-3 space-y-1.5 text-sm">
-              {creds.map((c) => (
-                <li key={c.name}>
-                  {c.name} <span className="text-muted-foreground text-xs">· {titleCase(c.kind)}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="text-muted-foreground mt-2 text-xs">
-              Fictional demo records. Credentials must be independently verified.
-            </p>
-          </div>
-        </div>
-      </Section>
-      <Section title="Past performance (illustrative)" className="border-t">
-        <ul className="divide-y rounded-lg border">
-          {projects.map((p) => (
-            <li key={p.publicSlug} className="flex flex-wrap justify-between gap-2 px-4 py-3 text-sm">
-              <a href={`/projects/${p.publicSlug}`} className="text-navy-800 font-medium hover:underline">
-                {p.publicTitle}
-              </a>
-              <span className="text-muted-foreground">
-                {p.publicClientLabel} · {p.publicYear}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Section>
+          <aside className="space-y-6 lg:col-span-4">
+            <div className="bg-navy-950 rounded-sm p-7 text-white">
+              <p className="eyebrow text-[11px] text-orange-500">Company data</p>
+              <dl className="mt-5 space-y-4 text-[15px]">
+                {[
+                  ["UEI", org?.uei],
+                  ["CAGE", org?.cageCode],
+                  ["NAICS", org?.naicsCodes.join(", ")],
+                  ["Service area", org?.serviceStates.join(", ")],
+                  ["Contact", [org?.phone, org?.email].filter(Boolean).join(" · ")],
+                ].map(([k, v]) => (
+                  <div key={k}>
+                    <dt className="text-xs text-white/60">{k}</dt>
+                    <dd className="mt-0.5 font-medium break-words">{v || "—"}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <div className="border-sand-dark bg-warm-white rounded-sm border p-7">
+              <p className="eyebrow text-muted-foreground text-[11px]">Credentials (as recorded)</p>
+              <ul className="mt-4 space-y-3 text-[15px]">
+                {creds.map((c) => (
+                  <li key={c.name}>
+                    <span className="text-navy-950">{c.name}</span>
+                    <span className="text-muted-foreground block text-xs">{titleCase(c.kind)}</span>
+                  </li>
+                ))}
+              </ul>
+              <DemoNote className="mt-4">
+                Fictional demo records. Credentials must be verified independently.
+              </DemoNote>
+            </div>
+          </aside>
+        </Container>
+      </section>
+      <ContactBand photo={PHOTOS.finishedRoad} />
     </>
+  );
+}
+
+function Block({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2 className="display text-navy-950 mb-6 text-2xl sm:text-3xl">{title}</h2>
+      {children}
+    </section>
   );
 }

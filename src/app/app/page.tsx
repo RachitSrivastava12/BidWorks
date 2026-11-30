@@ -60,7 +60,7 @@ export default async function OverviewPage() {
         title={`Welcome back, ${s.user.name.split(" ")[0]}`}
         description={`${s.org.name} · trailing 12 months`}
       />
-      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+      <div className="mb-6 grid grid-cols-[repeat(auto-fill,minmax(min(100%,150px),1fr))] gap-3 sm:grid-cols-2 md:grid-cols-4 2xl:grid-cols-8">
         <Stat
           label="Active opportunities"
           value={k.activeOpportunities}
@@ -112,7 +112,7 @@ export default async function OverviewPage() {
         />
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-3">
+      <div className="grid gap-5 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader
             title="Upcoming deadlines"
@@ -199,7 +199,7 @@ export default async function OverviewPage() {
           ) : (
             <ul className="divide-y">
               {tasks.map((t) => {
-                const d = daysUntil(t.dueAt);
+                const overdue = !!t.dueAt && t.dueAt < now;
                 return (
                   <li key={t.id} className="px-4 py-2.5">
                     <Link
@@ -215,11 +215,9 @@ export default async function OverviewPage() {
                       {t.title}
                     </Link>
                     <div
-                      className={`text-xs ${d !== null && d < 0 ? "text-destructive" : "text-muted-foreground"}`}
+                      className={`text-xs ${overdue ? "text-destructive font-medium" : "text-muted-foreground"}`}
                     >
-                      {t.dueAt
-                        ? `Due ${formatDate(t.dueAt)}${d !== null && d < 0 ? " (overdue)" : ""}`
-                        : "No due date"}
+                      {t.dueAt ? `Due ${formatDate(t.dueAt)}${overdue ? " · overdue" : ""}` : "No due date"}
                     </div>
                   </li>
                 );

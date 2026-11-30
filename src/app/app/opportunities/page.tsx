@@ -90,14 +90,14 @@ export default async function OpportunitiesPage({
           </>
         }
       />
-      <div className="grid gap-4 xl:grid-cols-[1fr_260px]">
+      <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0 space-y-3">
           <Card className="p-3">
             <form
               method="get"
-              className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[2fr_1.3fr_70px_90px_1fr_1fr_1fr_auto]"
+              className="grid grid-cols-2 gap-x-3 gap-y-3 md:grid-cols-4 xl:grid-cols-[minmax(220px,2fr)_minmax(180px,1.5fr)_88px_100px_minmax(150px,1fr)_minmax(150px,1fr)_minmax(120px,0.8fr)_auto]"
             >
-              <div>
+              <div className="col-span-2 md:col-span-2 xl:col-span-1">
                 <Label htmlFor="q">Search</Label>
                 <div className="relative">
                   <Search className="text-muted-foreground pointer-events-none absolute top-2 left-2 size-4" />
@@ -110,7 +110,7 @@ export default async function OpportunitiesPage({
                   />
                 </div>
               </div>
-              <div>
+              <div className="col-span-2 md:col-span-2 xl:col-span-1">
                 <Label htmlFor="agency">Agency</Label>
                 <Select id="agency" name="agency" defaultValue={params.agency ?? ""}>
                   <option value="">All agencies</option>
@@ -174,7 +174,7 @@ export default async function OpportunitiesPage({
                   <option value="posted">Newest</option>
                 </Select>
               </div>
-              <div className="flex items-end gap-2">
+              <div className="col-span-2 flex items-end gap-2 md:col-span-4 xl:col-span-1">
                 <Button type="submit">Search</Button>
                 <Button asChild variant="ghost">
                   <Link href="/app/opportunities">Reset</Link>
@@ -247,8 +247,11 @@ export default async function OpportunitiesPage({
                             </Badge>
                           </span>
                         </TD>
-                        <TD className="max-w-md">
-                          <Link href={`/app/opportunities/${o.id}`} className="font-medium hover:underline">
+                        <TD className="max-w-md min-w-[260px]">
+                          <Link
+                            href={`/app/opportunities/${o.id}`}
+                            className="text-navy-900 text-[13.5px] leading-snug font-semibold hover:underline"
+                          >
                             {o.title}
                           </Link>
                           <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
