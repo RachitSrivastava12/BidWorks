@@ -92,6 +92,31 @@
 - [x] Responsiveness: no page overflow at 375/768/1024/1280/1440/1920 (fixed grid `min-width`, header wrapping,
       absolutely positioned screen-reader labels escaping scroll regions); reduced-motion CSS
 
+## Pre-release audit (2026-11-30)
+
+Reviewed: authentication/RBAC, tenant isolation (all services and page queries), estimate and change-order math,
+transactions and concurrency, jobs/outbox idempotency, OAuth state/PKCE and credential encryption, upload/download,
+webhook signing and SSRF, public endpoints, secrets in tree and git history, deployment config, migrations
+(`prisma migrate diff`: no drift), seed safety, docs and image licenses (all 8 match the Wikimedia metadata).
+
+Defects fixed (each with a regression test in `tests/unit/release-audit.test.ts` or
+`tests/integration/release-audit.test.ts`):
+
+- [x] Production accepted the placeholder `AUTH_SECRET` / `ENCRYPTION_KEY` committed in `.env.example` /
+      `.env.docker` → rejected when `NODE_ENV=production` and `APP_URL` is not localhost
+- [x] Shared demo organizations (credentials on the login page) let any visitor change the shared password,
+      remove members, enable real email, start OAuth connections or add webhook endpoints → refused in `isDemo` orgs
+- [x] Rate limits used the left-most (client-controlled) `X-Forwarded-For` entry → right-most entry
+- [x] pg-boss connection string removed `?schema=…` with a regex, corrupting URLs such as
+      `?schema=public&sslmode=require` → parsed with `URL`
+- [x] Estimate version comparison dropped lines sharing category, cost code and description → amounts grouped
+- [x] Queued webhook retries were still sent after the endpoint was disabled → marked failed without sending
+
+Noted, not changed (design trade-offs, documented in SECURITY.md): per-account login limit allows temporary
+lockout of a known email; email/webhook delivery is at-least-once (receivers dedupe on `Idempotency-Key`);
+deleting a document does not remove its stored objects; inviting an existing user's email adds that account
+without an acceptance step.
+
 ## Remaining limitations / next steps
 
 - Live verification of SAM.gov, Google and QuickBooks requires credentials (see INTEGRATIONS.md).

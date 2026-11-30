@@ -159,36 +159,37 @@ export type LineDiff =
 export function compareVersions(a: VersionLike, b: VersionLike) {
   const keyOf = (l: VersionLike["lineItems"][number]) =>
     `${l.category}|${l.costCodeId ?? ""}|${l.description.trim().toLowerCase()}`;
-  const am = new Map(a.lineItems.map((l) => [keyOf(l), l]));
-  const bm = new Map(b.lineItems.map((l) => [keyOf(l), l]));
+  // Lines sharing the same key (e.g. two "Paver" rows) are summed, so no amount is dropped from the diff.
+  const group = (items: VersionLike["lineItems"]) => {
+    const m = new Map<string, { description: string; category: CostCategory; amount: Dec }>();
+    for (const l of items) {
+      const k = keyOf(l);
+      const cur = m.get(k);
+      if (cur) cur.amount = cur.amount.plus(dec(l.extendedCost));
+      else m.set(k, { description: l.description, category: l.category, amount: dec(l.extendedCost) });
+    }
+    return m;
+  };
+  const am = group(a.lineItems);
+  const bm = group(b.lineItems);
   const lines: LineDiff[] = [];
   for (const [k, l] of am) {
     const other = bm.get(k);
     if (!other)
-      lines.push({
-        kind: "removed",
-        description: l.description,
-        category: l.category,
-        amount: dec(l.extendedCost),
-      });
-    else if (!dec(other.extendedCost).equals(dec(l.extendedCost)))
+      lines.push({ kind: "removed", description: l.description, category: l.category, amount: l.amount });
+    else if (!other.amount.equals(l.amount))
       lines.push({
         kind: "changed",
         description: l.description,
         category: l.category,
-        from: dec(l.extendedCost),
-        to: dec(other.extendedCost),
-        delta: dec(other.extendedCost).minus(dec(l.extendedCost)),
+        from: l.amount,
+        to: other.amount,
+        delta: other.amount.minus(l.amount),
       });
   }
   for (const [k, l] of bm) {
     if (!am.has(k))
-      lines.push({
-        kind: "added",
-        description: l.description,
-        category: l.category,
-        amount: dec(l.extendedCost),
-      });
+      lines.push({ kind: "added", description: l.description, category: l.category, amount: l.amount });
   }
   return {
     priceDelta: dec(b.totalPrice).minus(dec(a.totalPrice)),

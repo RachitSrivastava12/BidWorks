@@ -18,6 +18,16 @@ export const JOBS = {
 } as const;
 export type JobName = (typeof JOBS)[keyof typeof JOBS];
 
+/**
+ * pg-boss uses node-postgres, which does not understand Prisma's `schema` parameter. Remove only that
+ * parameter and keep the rest (e.g. `sslmode=require` on managed databases).
+ */
+export function pgBossConnectionString(databaseUrl: string): string {
+  const u = new URL(databaseUrl);
+  u.searchParams.delete("schema");
+  return u.toString();
+}
+
 const g = globalThis as unknown as { __boss?: Promise<PgBoss> };
 
 export function queueDisabled() {
@@ -29,7 +39,7 @@ export function getBoss(opts: { worker?: boolean } = {}): Promise<PgBoss> {
   if (!g.__boss) {
     g.__boss = (async () => {
       const boss = new PgBoss({
-        connectionString: process.env.DATABASE_URL!.replace(/\?schema=\w+/, ""),
+        connectionString: pgBossConnectionString(process.env.DATABASE_URL!),
         schema: "pgboss",
         ...(opts.worker ? {} : { supervise: false, schedule: false }),
       });

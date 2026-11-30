@@ -167,7 +167,7 @@ pnpm test:integration     # integration tests against an isolated *_test databas
 pnpm build && pnpm test:e2e   # Playwright against the production build and a re-seeded *_e2e database
 ```
 
-Latest local results: 61 unit tests, 36 integration tests and 11 Playwright tests (covering the 12 required
+Latest local results (2026-11-30): 67 unit tests, 40 integration tests and 11 Playwright tests (covering the 12 required
 business flows, authorization boundaries and a mobile viewport) — all passing. See IMPLEMENTATION.md for details.
 
 ## Deployment
@@ -197,6 +197,8 @@ Details and setup steps: [INTEGRATIONS.md](INTEGRATIONS.md).
 - Search relevance ranking is computed in application code over up to 2,000 filtered rows per query — adequate for
   a contractor's opportunity volume, not a general search engine.
 - Users are provisioned by admins (temporary password); there is no self-service password reset or SSO yet.
+- In shared demo organizations (published sign-in details) password changes, team management, external email,
+  live/sandbox OAuth connections and webhook endpoints are disabled; see [SECURITY.md](SECURITY.md).
 - Scheduling is milestone-based (with a timeline view), not a CPM/Gantt engine.
 - Drag-and-drop on the Kanban board is not implemented; stage moves use a validated dialog on each card.
 - CI is defined in `.github/workflows/ci.yml` but has not been run on GitHub from this environment.

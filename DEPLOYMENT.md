@@ -37,7 +37,12 @@ worker together (see `.env.docker`).
 
 ## Production checklist
 
-- `NODE_ENV=production`, strong `AUTH_SECRET`, `ENCRYPTION_KEY` set (startup of encryption fails without it).
+- `NODE_ENV=production`, private random `AUTH_SECRET` and `ENCRYPTION_KEY` (`openssl rand -base64 32`). The
+  placeholder values from `.env.example` / `.env.docker` are rejected when `APP_URL` is not localhost.
+- Run behind exactly one trusted reverse proxy that appends to `X-Forwarded-For` (Render does); rate limits use the
+  right-most entry.
+- If you expose a public demo with `SHOW_DEMO_CREDENTIALS=true`, keep it on a database containing only demo
+  organizations, and schedule `pnpm db:reset-demo` (with `ALLOW_DEMO_RESET=true`) to restore it periodically.
 - HTTPS only (HSTS is sent); set `APP_URL` to the HTTPS origin.
 - Private bucket; if browsers reach storage on another host, set `S3_PUBLIC_ENDPOINT`.
 - `EMAIL_SINK_SMTP_URL` unset or pointed at a sink; enable SMTP/Gmail per organization only when authorized.
@@ -45,6 +50,7 @@ worker together (see `.env.docker`).
 - Do not run `db:seed` against a production database (demo reset refuses in production unless
   `ALLOW_DEMO_RESET=true`).
 - Logs are JSON (pino) on stdout with secret redaction; ship them to your log platform.
+- `DATABASE_URL` may carry extra parameters (e.g. `?schema=public&sslmode=require`); the job queue keeps them.
 - Back up Postgres (the source of truth, including the job outbox) and the bucket.
 
 ## CI

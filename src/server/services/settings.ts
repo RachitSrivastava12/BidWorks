@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { AppError, ConflictError, NotFoundError } from "@/lib/errors";
 import { randomToken } from "@/lib/crypto";
 import { assertCan, type Ctx } from "../context";
+import { assertNotSharedDemo } from "../demo";
 import { audit } from "../audit";
 
 export interface OrgSettingsInput {
@@ -67,6 +68,7 @@ export async function updateEmailSettings(
   input: { bidNotificationEmail?: string; emailDeliveryMode: EmailDeliveryMode; confirmExternal: boolean },
 ) {
   assertCan(ctx, "org:manage");
+  if (input.emailDeliveryMode !== "SINK") await assertNotSharedDemo(ctx, "enable external email delivery");
   if (input.emailDeliveryMode !== "SINK" && !input.confirmExternal)
     throw new AppError(
       "Confirm that you are authorized to send real email from this organization",
@@ -103,6 +105,7 @@ export async function inviteMember(
   input: { email: string; name: string; role: Role; title?: string },
 ) {
   assertCan(ctx, "team:manage");
+  await assertNotSharedDemo(ctx, "manage team members");
   const email = input.email.toLowerCase().trim();
   let user = await db.user.findUnique({ where: { email } });
   let tempPassword: string | null = null;
@@ -125,6 +128,7 @@ export async function inviteMember(
 
 export async function changeRole(ctx: Ctx, userId: string, role: Role) {
   assertCan(ctx, "team:manage");
+  await assertNotSharedDemo(ctx, "manage team members");
   const m = await db.membership.findUnique({ where: { orgId_userId: { orgId: ctx.orgId, userId } } });
   if (!m) throw new NotFoundError("Member");
   if (m.role === "ADMIN" && role !== "ADMIN") {
@@ -137,6 +141,7 @@ export async function changeRole(ctx: Ctx, userId: string, role: Role) {
 
 export async function removeMember(ctx: Ctx, userId: string) {
   assertCan(ctx, "team:manage");
+  await assertNotSharedDemo(ctx, "manage team members");
   if (userId === ctx.userId) throw new AppError("You cannot remove yourself", "VALIDATION", 422);
   const m = await db.membership.findUnique({ where: { orgId_userId: { orgId: ctx.orgId, userId } } });
   if (!m) throw new NotFoundError("Member");
@@ -166,6 +171,7 @@ export async function setNotificationPreference(
 }
 
 export async function changePassword(ctx: Ctx, current: string, next: string) {
+  await assertNotSharedDemo(ctx, "change the password");
   if (next.length < 10) throw new AppError("New password must be at least 10 characters", "VALIDATION", 422);
   const user = await db.user.findUniqueOrThrow({ where: { id: ctx.userId } });
   if (!(await bcrypt.compare(current, user.passwordHash)))

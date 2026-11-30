@@ -5,6 +5,7 @@ import { createOAuthState, pkcePair } from "@/server/integrations/oauth";
 import { googleAuthUrl, googleConfigured } from "@/server/integrations/google";
 import { qboAuthUrl, qboConfigured } from "@/server/integrations/quickbooks";
 import { env } from "@/lib/env";
+import { isSharedDemoOrg } from "@/server/demo";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ prov
   const back = (msg: string) =>
     NextResponse.redirect(new URL(`/app/integrations?error=${encodeURIComponent(msg)}`, env().APP_URL));
   if (!can(s.ctx.role, "integration:manage")) return back("Only admins can connect integrations");
+  if (await isSharedDemoOrg(s.ctx.orgId))
+    return back(
+      "Live and sandbox connections are disabled in the shared demo organization. Use the demo adapter.",
+    );
   if (provider === "google") {
     if (!googleConfigured())
       return back("Google OAuth client is not configured (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET)");

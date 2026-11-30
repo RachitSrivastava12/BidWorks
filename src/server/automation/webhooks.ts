@@ -8,6 +8,7 @@ import { AppError, NotFoundError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { assertCan, type Ctx } from "../context";
 import { audit } from "../audit";
+import { assertNotSharedDemo } from "../demo";
 import { enqueue, JOBS } from "../jobs/queue";
 import {
   assertSafeWebhookUrl,
@@ -74,6 +75,7 @@ export function setWebhookTransport(
 
 export async function createWebhookEndpoint(ctx: Ctx, input: { name: string; url: string }) {
   assertCan(ctx, "automation:manage");
+  await assertNotSharedDemo(ctx, "add webhook endpoints");
   const shape = validateWebhookUrlShape(input.url, { allowPrivate: env().WEBHOOK_ALLOW_PRIVATE });
   if (!shape.ok) throw new AppError(shape.reason, "VALIDATION", 422, { url: [shape.reason] });
   const secret = `whsec_${randomToken(24)}`;
@@ -126,6 +128,12 @@ export async function queueWebhook(
 export async function deliverWebhook(deliveryId: string) {
   const d = await db.webhookDelivery.findUnique({ where: { id: deliveryId }, include: { endpoint: true } });
   if (!d || d.status === "DELIVERED" || d.status === "FAILED") return d;
+  // Disabling an endpoint stops queued retries as well as new deliveries.
+  if (!d.endpoint.enabled)
+    return db.webhookDelivery.update({
+      where: { id: d.id },
+      data: { status: "FAILED", lastError: "Endpoint disabled", nextAttemptAt: null },
+    });
   const body = JSON.stringify({ id: d.id, ...(d.payload as object) });
   const timestamp = Math.floor(Date.now() / 1000);
   const attempt = d.attempts + 1;

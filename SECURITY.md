@@ -46,6 +46,9 @@
   SAM.gov error messages are scrubbed of the key.
 - No production secrets exist in the repository; `.env.example` and `.env.docker` contain clearly marked
   development-only values. Tests use generated fixtures.
+- With `NODE_ENV=production` and a non-localhost `APP_URL`, the app refuses to start its server-side services if
+  `AUTH_SECRET` or `ENCRYPTION_KEY` is missing or equal to one of those published placeholder values
+  (`assertProductionSecrets` in `src/lib/env.ts`).
 
 ## File uploads
 
@@ -69,6 +72,19 @@
 - Contact form: Zod validation, honeypot field, minimum completion time, IP-hash rate limit (5/hour).
 - Subcontractor portal: published scopes only (never solicitation files), per-IP rate limit (10/hour), duplicate
   detection, upload validation, private receipt via unguessable token stored only as a SHA-256 hash.
+- Client IPs for rate limits and audit come from the right-most `X-Forwarded-For` entry (the one appended by the
+  proxy in front of the app; left-most entries are client-controlled). Deploy behind exactly one trusted proxy
+  (Render, a load balancer or nginx); if you add more hops, adjust `src/lib/client-ip.ts`.
+- Login attempts are limited per email (10 per 15 minutes). This also means a third party can temporarily lock a
+  known account; for a public demo, the demo reset clears the limiter.
+
+## Shared demo organizations
+
+Organizations flagged `isDemo` use sign-in details that are shown on the login page (`SHOW_DEMO_CREDENTIALS`).
+To stop one visitor from locking out others or using the server for outbound traffic, these actions are refused
+in demo organizations (`src/server/demo.ts`): changing a password, inviting/removing members or changing roles,
+enabling SMTP/Gmail delivery, starting live or sandbox OAuth connections, and adding webhook endpoints. Demo
+integration adapters, the local email sink and all business workflows remain available.
 
 ## Outbound communication safety
 
@@ -76,6 +92,12 @@
   Automation test runs always use the sink. Seed data uses `.example` domains.
 - QuickBooks writes require an explicit approval by Finance/Admin per request; the approval dialog states whether
   the target is the demo adapter, sandbox or production; requests are idempotent (`requestid`).
+
+## Known trade-offs
+
+- Email and webhook delivery are at-least-once; webhook receivers should dedupe on `Idempotency-Key`.
+- Deleting a document removes its records but not the stored objects (retained in the private bucket).
+- Inviting an email that already has a BidWorks account adds that account without an acceptance step.
 
 ## Audit
 

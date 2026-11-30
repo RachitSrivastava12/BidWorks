@@ -5,6 +5,7 @@ import { cache } from "react";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { UnauthenticatedError } from "@/lib/errors";
+import { clientIpFromHeaders } from "@/lib/client-ip";
 import type { Ctx } from "./context";
 
 export const ACTIVE_ORG_COOKIE = "bw_org";
@@ -32,7 +33,7 @@ export const getSession = cache(async (): Promise<SessionInfo | null> => {
   const preferred = (await cookies()).get(ACTIVE_ORG_COOKIE)?.value;
   const membership = user.memberships.find((m) => m.orgId === preferred) ?? user.memberships[0]!;
   const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip") ?? null;
+  const ip = clientIpFromHeaders(h);
   return {
     ctx: { orgId: membership.orgId, userId: user.id, role: membership.role, ip },
     user: { id: user.id, name: user.name, email: user.email },

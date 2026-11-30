@@ -37,6 +37,34 @@ const schema = z.object({
 
 export type Env = z.infer<typeof schema>;
 
+/** Placeholder secrets committed in .env.example / .env.docker. They are public and must never protect real data. */
+export const PUBLIC_PLACEHOLDER_SECRETS = new Set([
+  "change-me-dev-only-auth-secret-0123456789",
+  "docker-demo-only-auth-secret-change-me-0123456789",
+  "ZGV2LW9ubHktZW5jcnlwdGlvbi1rZXktMzJieXRlcyE=",
+]);
+
+function isLocalUrl(u: string) {
+  const host = new URL(u).hostname;
+  return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host.endsWith(".localhost");
+}
+
+/**
+ * In production on a non-local APP_URL, refuse the placeholder secrets from the repository
+ * (local `docker compose` runs NODE_ENV=production on localhost and may keep them).
+ */
+export function assertProductionSecrets(e: Env): void {
+  if (e.NODE_ENV !== "production" || isLocalUrl(e.APP_URL)) return;
+  const bad = (["AUTH_SECRET", "ENCRYPTION_KEY"] as const).filter((k) => {
+    const v = e[k];
+    return !v || PUBLIC_PLACEHOLDER_SECRETS.has(v);
+  });
+  if (bad.length)
+    throw new Error(
+      `Invalid environment configuration: ${bad.join(", ")} must be set to private random values in production (openssl rand -base64 32)`,
+    );
+}
+
 let cached: Env | undefined;
 
 /** Parsed, validated environment. Empty strings are treated as unset. */
@@ -48,6 +76,7 @@ export function env(): Env {
     const keys = parsed.error.issues.map((i) => i.path.join(".")).join(", ");
     throw new Error(`Invalid environment configuration: ${keys}`);
   }
+  assertProductionSecrets(parsed.data);
   cached = parsed.data;
   return cached;
 }

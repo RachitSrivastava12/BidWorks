@@ -5,13 +5,13 @@ import { portalSubmissionSchema, submitPortalQuote, withdrawQuoteByToken } from 
 import { rateLimit } from "@/server/rate-limit";
 import { toSafeError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { clientIpFromHeaders } from "@/lib/client-ip";
 
 export type PublicResult =
   { ok: true; token?: string } | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
 
 async function clientIp() {
-  const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip") ?? null;
+  return clientIpFromHeaders(await headers());
 }
 
 function fieldErrors(issues: { path: PropertyKey[]; message: string }[]) {
