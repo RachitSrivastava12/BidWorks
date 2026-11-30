@@ -23,6 +23,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
   session: { strategy: "jwt", maxAge: 60 * 60 * 10 },
   pages: { signIn: "/login" },
+  logger: {
+    // A session cookie that can't be decrypted (stale, or signed with a different AUTH_SECRET,
+    // e.g. another app on localhost) just means "signed out" — don't report it as an error.
+    error(error) {
+      if ((error as { type?: string }).type === "JWTSessionError") {
+        logger.debug({ err: error.message }, "ignored undecryptable session cookie");
+        return;
+      }
+      logger.error({ err: error }, "auth error");
+    },
+    warn(code) {
+      logger.warn({ code }, "auth warning");
+    },
+  },
   providers: [
     Credentials({
       credentials: { email: { label: "Email" }, password: { label: "Password", type: "password" } },
