@@ -9,5 +9,5 @@ coverage
 next-env.d.ts
 playwright-report
 test-results
-storage
+/storage/
 .DS_Store
