@@ -1,0 +1,1719 @@
+// BidWorks data model. All business data is organization-scoped (orgId) and every
+// query in src/server goes through tenant-scoped helpers. Money uses NUMERIC.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Identity & organization ─────────────────────────────
+
+enum Role {
+  ADMIN
+  ESTIMATOR
+  PROJECT_MANAGER
+  FINANCE
+  VIEWER
+}
+
+enum EmailDeliveryMode {
+  SINK // captured locally / Mailpit only — default, never leaves the machine
+  SMTP // explicitly configured SMTP relay
+  GMAIL // connected Google Workspace account (gmail.send scope only)
+}
+
+model Organization {
+  id                     String            @id @default(cuid())
+  name                   String
+  legalName              String?
+  slug                   String            @unique
+  isDemo                 Boolean           @default(false)
+  uei                    String?
+  cageCode               String?
+  naicsCodes             String[]          @default([])
+  pscCodes               String[]          @default([])
+  keywords               String[]          @default([])
+  serviceStates          String[]          @default([])
+  socioEconomicStatuses  String[]          @default([]) // self-declared; never verified by BidWorks
+  overview               String?
+  coreCompetencies       String[]          @default([])
+  differentiators        String[]          @default([])
+  phone                  String?
+  email                  String?
+  website                String?
+  addressLine1           String?
+  city                   String?
+  state                  String?
+  postalCode             String?
+  timezone               String            @default("America/New_York")
+  bidNotificationEmail   String?
+  emailDeliveryMode      EmailDeliveryMode @default(SINK)
+  budgetAlertThresholdPct Decimal          @default(90) @db.Decimal(7, 2)
+  defaultOverheadPct     Decimal           @default(10) @db.Decimal(7, 4)
+  defaultContingencyPct  Decimal           @default(5) @db.Decimal(7, 4)
+  defaultProfitPct       Decimal           @default(10) @db.Decimal(7, 4)
+  defaultBondPct         Decimal           @default(1.5) @db.Decimal(7, 4)
+  defaultTaxPct          Decimal           @default(7) @db.Decimal(7, 4)
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
+
+  memberships        Membership[]
+  auditLogs          AuditLog[]
+  notifications      Notification[]
+  opportunities      Opportunity[]
+  syncRuns           OpportunitySyncRun[]
+  providerConfigs    ProviderConfig[]
+  savedSearches      SavedSearch[]
+  bookmarks          Bookmark[]
+  bids               Bid[]
+  tasks              Task[]
+  activities         Activity[]
+  costCodes          CostCode[]
+  estimateTemplates  EstimateTemplate[]
+  estimates          Estimate[]
+  companies          Company[]
+  contacts           Contact[]
+  certifications     Certification[]
+  insurancePolicies  InsurancePolicy[]
+  quoteRequests      QuoteRequest[]
+  subcontractorQuotes SubcontractorQuote[]
+  projects           Project[]
+  submittals         Submittal[]
+  changeOrders       ChangeOrder[]
+  checklistTemplates ChecklistTemplate[]
+  complianceLists    ComplianceChecklist[]
+  documents          Document[]
+  documentTemplates  DocumentTemplate[]
+  integrations       IntegrationConnection[]
+  oauthStates        OAuthState[]
+  accountingMappings AccountingMapping[]
+  accountingRequests AccountingSyncRequest[]
+  integrationLogs    IntegrationSyncLog[]
+  emails             EmailOutbox[]
+  automationRules    AutomationRule[]
+  automationEvents   AutomationEvent[]
+  automationRuns     AutomationExecution[]
+  webhookEndpoints   WebhookEndpoint[]
+  webhookDeliveries  WebhookDelivery[]
+  importJobs         ImportJob[]
+  contactSubmissions ContactSubmission[]
+  notificationPrefs  NotificationPreference[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  isActive     Boolean  @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships   Membership[]
+  notifications Notification[]
+  notificationPrefs NotificationPreference[]
+}
+
+model Membership {
+  id        String   @id @default(cuid())
+  orgId     String
+  userId    String
+  role      Role
+  title     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId])
+  @@index([userId])
+}
+
+model NotificationPreference {
+  id        String   @id @default(cuid())
+  orgId     String
+  userId    String
+  eventType String // e.g. BID_DEADLINE, SUBMITTAL_OVERDUE, CHANGE_ORDER_APPROVED
+  inApp     Boolean  @default(true)
+  email     Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId, eventType])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  orgId      String
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, createdAt])
+  @@index([orgId, entityType, entityId])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  orgId     String
+  userId    String
+  type      String
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  dedupeKey String?
+  createdAt DateTime  @default(now())
+
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId, dedupeKey])
+  @@index([orgId, userId, readAt])
+}
+
+model RateLimitBucket {
+  key         String   @id
+  windowStart DateTime
+  count       Int
+}
+
+// ───────────────────────────── Opportunity discovery ─────────────────────────────
+
+enum OpportunitySource {
+  SAM_GOV
+  BIDNET
+  STATE_PORTAL
+  LOCAL_PORTAL
+  MANUAL
+  SAMPLE // fictional demo data — never presented as live SAM.gov records
+}
+
+enum SolicitationType {
+  RFP
+  RFQ
+  ITB
+  SOURCES_SOUGHT
+  PRESOLICITATION
+  AWARD_NOTICE
+  OTHER
+  UNKNOWN
+}
+
+model Opportunity {
+  id                 String            @id @default(cuid())
+  orgId              String
+  source             OpportunitySource
+  externalId         String
+  solicitationNumber String?
+  title              String
+  agency             String?
+  department         String?
+  office             String?
+  noticeType         String?
+  solicitationType   SolicitationType  @default(UNKNOWN)
+  naicsCode          String?
+  pscCode            String?
+  setAside           String?
+  setAsideCode       String?
+  popCity            String?
+  popState           String?
+  popZip             String?
+  popCountry         String?
+  postedDate         DateTime?
+  responseDeadline   DateTime?
+  archiveDate        DateTime?
+  active             Boolean           @default(true)
+  description        String?
+  descriptionUrl     String?
+  sourceUrl          String?
+  attachments        Json              @default("[]")
+  contacts           Json              @default("[]")
+  contentHash        String
+  version            Int               @default(1)
+  firstSeenAt        DateTime          @default(now())
+  lastSyncedAt       DateTime          @default(now())
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  org       Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  revisions OpportunityRevision[]
+  bookmarks Bookmark[]
+  bids      Bid[]
+  complianceLists ComplianceChecklist[]
+
+  @@unique([orgId, source, externalId])
+  @@index([orgId, responseDeadline])
+  @@index([orgId, naicsCode])
+  @@index([orgId, popState])
+  @@index([orgId, agency])
+}
+
+model OpportunityRevision {
+  id            String   @id @default(cuid())
+  opportunityId String
+  version       Int
+  changes       Json
+  syncRunId     String?
+  createdAt     DateTime @default(now())
+
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  @@unique([opportunityId, version])
+}
+
+enum SyncStatus {
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+}
+
+enum SyncTrigger {
+  MANUAL
+  SCHEDULED
+  IMPORT
+}
+
+model OpportunitySyncRun {
+  id           String            @id @default(cuid())
+  orgId        String
+  source       OpportunitySource
+  trigger      SyncTrigger
+  status       SyncStatus        @default(RUNNING)
+  windowFrom   DateTime?
+  windowTo     DateTime?
+  pagesFetched Int               @default(0)
+  fetched      Int               @default(0)
+  created      Int               @default(0)
+  updated      Int               @default(0)
+  unchanged    Int               @default(0)
+  failed       Int               @default(0)
+  error        String?
+  details      Json?
+  triggeredById String?
+  startedAt    DateTime          @default(now())
+  finishedAt   DateTime?
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, startedAt])
+}
+
+model ProviderConfig {
+  id              String            @id @default(cuid())
+  orgId           String
+  source          OpportunitySource
+  enabled         Boolean           @default(false)
+  encryptedApiKey String?
+  settings        Json              @default("{}")
+  lastSuccessAt   DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, source])
+}
+
+model SavedSearch {
+  id        String   @id @default(cuid())
+  orgId     String
+  userId    String
+  name      String
+  query     Json
+  notify    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, userId])
+}
+
+model Bookmark {
+  id            String   @id @default(cuid())
+  orgId         String
+  userId        String
+  opportunityId String
+  createdAt     DateTime @default(now())
+
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  opportunity Opportunity  @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId, opportunityId])
+}
+
+// ───────────────────────────── Bid pipeline ─────────────────────────────
+
+enum BidStage {
+  DISCOVERED
+  UNDER_REVIEW
+  QUALIFIED
+  ESTIMATING
+  READY_TO_SUBMIT
+  SUBMITTED
+  AWARDED
+  LOST
+  NO_BID
+  CANCELLED
+}
+
+enum ServiceLine {
+  ASPHALT_PAVING
+  CIVIL_SITEWORK
+  FACILITY_MAINTENANCE
+  DRAINAGE_UTILITIES
+  STRIPING_SIGNAGE
+  OTHER
+}
+
+enum BidDecision {
+  PENDING
+  BID
+  NO_BID
+}
+
+model Bid {
+  id                 String       @id @default(cuid())
+  orgId              String
+  opportunityId      String?
+  clientId           String?
+  ownerId            String?
+  title              String
+  solicitationNumber String?
+  agencyName         String?
+  serviceLine        ServiceLine  @default(OTHER)
+  stage              BidStage     @default(DISCOVERED)
+  decision           BidDecision  @default(PENDING)
+  decisionReason     String?
+  dueAt              DateTime?
+  bidValue           Decimal?     @db.Decimal(18, 2)
+  expectedMarginPct  Decimal?     @db.Decimal(7, 4)
+  awardAmount        Decimal?     @db.Decimal(18, 2)
+  winLossReason      String?
+  submittedAt        DateTime?
+  awardedAt          DateTime?
+  closedAt           DateTime?
+  isHistorical       Boolean      @default(false)
+  stageChangedAt     DateTime     @default(now())
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  org          Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  opportunity  Opportunity?      @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  client       Company?          @relation("BidClient", fields: [clientId], references: [id], onDelete: SetNull)
+  stageHistory BidStageHistory[]
+  notes        BidNote[]
+  checklist    BidChecklistItem[]
+  competitors  BidCompetitor[]
+  tasks        Task[]
+  estimates    Estimate[]
+  documents    Document[]
+  quoteRequests QuoteRequest[]
+  project      Project?
+  complianceLists ComplianceChecklist[]
+
+  @@index([orgId, stage])
+  @@index([orgId, dueAt])
+  @@index([orgId, opportunityId])
+}
+
+model BidStageHistory {
+  id        String    @id @default(cuid())
+  bidId     String
+  fromStage BidStage?
+  toStage   BidStage
+  actorId   String?
+  reason    String?
+  createdAt DateTime  @default(now())
+
+  bid Bid @relation(fields: [bidId], references: [id], onDelete: Cascade)
+
+  @@index([bidId, createdAt])
+}
+
+model BidNote {
+  id        String   @id @default(cuid())
+  bidId     String
+  authorId  String?
+  body      String
+  createdAt DateTime @default(now())
+
+  bid Bid @relation(fields: [bidId], references: [id], onDelete: Cascade)
+}
+
+model BidChecklistItem {
+  id         String    @id @default(cuid())
+  bidId      String
+  label      String
+  required   Boolean   @default(true)
+  sortOrder  Int       @default(0)
+  completedAt DateTime?
+  completedById String?
+
+  bid Bid @relation(fields: [bidId], references: [id], onDelete: Cascade)
+}
+
+model BidCompetitor {
+  id        String   @id @default(cuid())
+  bidId     String
+  name      String
+  bidAmount Decimal? @db.Decimal(18, 2)
+  isWinner  Boolean  @default(false)
+  notes     String?
+  createdAt DateTime @default(now())
+
+  bid Bid @relation(fields: [bidId], references: [id], onDelete: Cascade)
+}
+
+enum TaskStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+}
+
+model Task {
+  id          String     @id @default(cuid())
+  orgId       String
+  bidId       String?
+  projectId   String?
+  title       String
+  description String?
+  assigneeId  String?
+  dueAt       DateTime?
+  status      TaskStatus @default(OPEN)
+  completedAt DateTime?
+  createdById String?
+  dedupeKey   String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  bid     Bid?         @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  project Project?     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, dedupeKey])
+  @@index([orgId, assigneeId, status])
+  @@index([orgId, dueAt])
+}
+
+// Unified activity timeline (bids, projects, CRM companies, etc.)
+model Activity {
+  id         String   @id @default(cuid())
+  orgId      String
+  entityType String
+  entityId   String
+  type       String // NOTE, CALL, EMAIL, MEETING, STAGE_CHANGE, SYSTEM ...
+  message    String
+  actorId    String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, entityType, entityId, createdAt])
+}
+
+// ───────────────────────────── Estimating ─────────────────────────────
+
+enum CostCategory {
+  LABOR
+  MATERIALS
+  EQUIPMENT
+  SUBCONTRACTOR
+  MOBILIZATION
+  TRANSPORTATION
+  PERMITS
+}
+
+model CostCode {
+  id              String       @id @default(cuid())
+  orgId           String
+  code            String
+  description     String
+  category        CostCategory
+  defaultUnit     String
+  defaultUnitCost Decimal      @db.Decimal(18, 4)
+  isActive        Boolean      @default(true)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  org       Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  lineItems EstimateLineItem[]
+  templateItems EstimateTemplateItem[]
+  budgetLines BudgetLine[]
+
+  @@unique([orgId, code])
+}
+
+model EstimateTemplate {
+  id          String      @id @default(cuid())
+  orgId       String
+  name        String
+  description String?
+  serviceLine ServiceLine @default(OTHER)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  org   Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  items EstimateTemplateItem[]
+
+  @@unique([orgId, name])
+}
+
+model EstimateTemplateItem {
+  id          String       @id @default(cuid())
+  templateId  String
+  costCodeId  String?
+  category    CostCategory
+  description String
+  quantity    Decimal      @db.Decimal(18, 4)
+  unit        String
+  unitCost    Decimal      @db.Decimal(18, 4)
+  taxable     Boolean      @default(false)
+  sortOrder   Int          @default(0)
+
+  template EstimateTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  costCode CostCode?        @relation(fields: [costCodeId], references: [id], onDelete: SetNull)
+}
+
+model Estimate {
+  id          String      @id @default(cuid())
+  orgId       String
+  bidId       String?
+  name        String
+  serviceLine ServiceLine @default(OTHER)
+  createdById String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  org      Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  bid      Bid?              @relation(fields: [bidId], references: [id], onDelete: SetNull)
+  versions EstimateVersion[]
+
+  @@index([orgId, bidId])
+}
+
+enum EstimateStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  SUPERSEDED
+}
+
+model EstimateVersion {
+  id              String         @id @default(cuid())
+  estimateId      String
+  versionNumber   Int
+  status          EstimateStatus @default(DRAFT)
+  notes           String?
+  // percentage inputs, expressed as percent (10 = 10%)
+  overheadPct     Decimal        @db.Decimal(7, 4)
+  contingencyPct  Decimal        @db.Decimal(7, 4)
+  bondInsurancePct Decimal       @db.Decimal(7, 4)
+  taxPct          Decimal        @db.Decimal(7, 4)
+  profitPct       Decimal        @db.Decimal(7, 4) // markup on cost
+  // server-computed results
+  directCost      Decimal        @default(0) @db.Decimal(18, 2)
+  taxAmount       Decimal        @default(0) @db.Decimal(18, 2)
+  overheadAmount  Decimal        @default(0) @db.Decimal(18, 2)
+  contingencyAmount Decimal      @default(0) @db.Decimal(18, 2)
+  bondInsuranceAmount Decimal    @default(0) @db.Decimal(18, 2)
+  profitAmount    Decimal        @default(0) @db.Decimal(18, 2)
+  totalCost       Decimal        @default(0) @db.Decimal(18, 2)
+  totalPrice      Decimal        @default(0) @db.Decimal(18, 2)
+  grossMarginPct  Decimal        @default(0) @db.Decimal(9, 4)
+  markupPct       Decimal        @default(0) @db.Decimal(9, 4)
+  createdById     String?
+  submittedById   String?
+  approvedById    String?
+  approvedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  estimate  Estimate           @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  lineItems EstimateLineItem[]
+  projects  Project[]
+
+  @@unique([estimateId, versionNumber])
+}
+
+model EstimateLineItem {
+  id           String       @id @default(cuid())
+  versionId    String
+  costCodeId   String?
+  category     CostCategory
+  description  String
+  quantity     Decimal      @db.Decimal(18, 4)
+  unit         String
+  unitCost     Decimal      @db.Decimal(18, 4)
+  extendedCost Decimal      @db.Decimal(18, 2)
+  taxable      Boolean      @default(false)
+  sortOrder    Int          @default(0)
+  subcontractorQuoteId String?
+
+  version  EstimateVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  costCode CostCode?       @relation(fields: [costCodeId], references: [id], onDelete: SetNull)
+
+  @@index([versionId])
+}
+
+// ───────────────────────────── CRM ─────────────────────────────
+
+enum CompanyType {
+  AGENCY
+  COMMERCIAL_CLIENT
+  SUBCONTRACTOR
+  SUPPLIER
+}
+
+enum GovernmentLevel {
+  FEDERAL
+  STATE
+  LOCAL
+  NONE
+}
+
+model Company {
+  id              String          @id @default(cuid())
+  orgId           String
+  type            CompanyType
+  name            String
+  governmentLevel GovernmentLevel @default(NONE)
+  website         String?
+  phone           String?
+  email           String?
+  addressLine1    String?
+  city            String?
+  state           String?
+  postalCode      String?
+  uei             String?
+  trades          String[]        @default([])
+  notes           String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  org            Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contacts       Contact[]
+  bids           Bid[]              @relation("BidClient")
+  projects       Project[]          @relation("ProjectClient")
+  certifications Certification[]
+  insurance      InsurancePolicy[]
+  quotes         SubcontractorQuote[]
+  documents      Document[]
+
+  @@unique([orgId, type, name])
+  @@index([orgId, type])
+}
+
+model Contact {
+  id        String   @id @default(cuid())
+  orgId     String
+  companyId String?
+  firstName String
+  lastName  String
+  title     String?
+  email     String?
+  phone     String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  company Company?     @relation(fields: [companyId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, companyId])
+  @@index([orgId, email])
+}
+
+enum CertificationKind {
+  CERTIFICATION
+  LICENSE
+  REGISTRATION
+}
+
+model Certification {
+  id         String            @id @default(cuid())
+  orgId      String
+  companyId  String? // null = the organization's own credential
+  kind       CertificationKind @default(CERTIFICATION)
+  name       String
+  issuer     String?
+  number     String?
+  issuedAt   DateTime?
+  expiresAt  DateTime?
+  documentId String?
+  notes      String?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  company Company?     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, expiresAt])
+}
+
+model InsurancePolicy {
+  id             String    @id @default(cuid())
+  orgId          String
+  companyId      String?
+  policyType     String
+  carrier        String?
+  policyNumber   String?
+  coverageAmount Decimal?  @db.Decimal(18, 2)
+  expiresAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  company Company?     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, expiresAt])
+}
+
+// ───────────────────────────── Subcontractor quotations ─────────────────────────────
+
+enum QuoteRequestStatus {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+model QuoteRequest {
+  id           String             @id @default(cuid())
+  orgId        String
+  bidId        String?
+  title        String
+  trade        String
+  scope        String // public-facing scope, written by staff — not the solicitation package
+  location     String?
+  dueAt        DateTime
+  status       QuoteRequestStatus @default(DRAFT)
+  isPublished  Boolean            @default(false)
+  publicSlug   String             @unique
+  createdById  String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  org    Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  bid    Bid?                 @relation(fields: [bidId], references: [id], onDelete: SetNull)
+  quotes SubcontractorQuote[]
+
+  @@index([orgId, status])
+}
+
+enum QuoteStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  SELECTED
+  DECLINED
+  WITHDRAWN
+}
+
+model SubcontractorQuote {
+  id              String      @id @default(cuid())
+  orgId           String
+  quoteRequestId  String
+  companyId       String?
+  companyName     String
+  contactName     String
+  email           String
+  phone           String?
+  amount          Decimal     @db.Decimal(18, 2)
+  inclusions      String?
+  exclusions      String?
+  notes           String?
+  validUntil      DateTime?
+  status          QuoteStatus @default(SUBMITTED)
+  source          String      @default("PORTAL")
+  accessTokenHash String?     @unique
+  submittedAt     DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  quoteRequest QuoteRequest @relation(fields: [quoteRequestId], references: [id], onDelete: Cascade)
+  company      Company?     @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  documents    Document[]
+
+  @@index([orgId, quoteRequestId])
+}
+
+// ───────────────────────────── Projects ─────────────────────────────
+
+enum ProjectStatus {
+  AWARDED
+  PRE_CONSTRUCTION
+  ACTIVE
+  SUBSTANTIAL_COMPLETION
+  CLOSEOUT
+  COMPLETED
+}
+
+model Project {
+  id                      String        @id @default(cuid())
+  orgId                   String
+  bidId                   String?       @unique // idempotent bid → project conversion
+  clientId                String?
+  estimateVersionId       String?
+  number                  String
+  name                    String
+  description             String?
+  location                String?
+  serviceLine             ServiceLine   @default(OTHER)
+  status                  ProjectStatus @default(AWARDED)
+  originalContractValue   Decimal       @db.Decimal(18, 2)
+  approvedChangeOrderTotal Decimal      @default(0) @db.Decimal(18, 2)
+  revisedContractValue    Decimal       @db.Decimal(18, 2)
+  originalBudget          Decimal       @default(0) @db.Decimal(18, 2)
+  revisedBudget           Decimal       @default(0) @db.Decimal(18, 2)
+  percentComplete         Int           @default(0)
+  startDate               DateTime?
+  plannedEndDate          DateTime?
+  revisedEndDate          DateTime?
+  actualEndDate           DateTime?
+  pmId                    String?
+  // Public portfolio (only these fields are ever read by the public site)
+  isPublished             Boolean       @default(false)
+  publicSlug              String?
+  publicTitle             String?
+  publicSummary           String?
+  publicClientLabel       String?
+  publicLocation          String?
+  publicYear              Int?
+  publishedAt             DateTime?
+  publishedById           String?
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+
+  org             Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  bid             Bid?              @relation(fields: [bidId], references: [id], onDelete: SetNull)
+  client          Company?          @relation("ProjectClient", fields: [clientId], references: [id], onDelete: SetNull)
+  estimateVersion EstimateVersion?  @relation(fields: [estimateVersionId], references: [id], onDelete: SetNull)
+  members         ProjectMember[]
+  budgetLines     BudgetLine[]
+  costs           ProjectCost[]
+  milestones      Milestone[]
+  risks           ProjectRisk[]
+  tasks           Task[]
+  submittals      Submittal[]
+  changeOrders    ChangeOrder[]
+  closeout        CloseoutChecklist?
+  documents       Document[]
+  statusHistory   ProjectStatusHistory[]
+
+  @@unique([orgId, number])
+  @@unique([orgId, publicSlug])
+  @@index([orgId, status])
+}
+
+model ProjectStatusHistory {
+  id         String         @id @default(cuid())
+  projectId  String
+  fromStatus ProjectStatus?
+  toStatus   ProjectStatus
+  actorId    String?
+  createdAt  DateTime       @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model ProjectMember {
+  id        String   @id @default(cuid())
+  projectId String
+  userId    String
+  role      String
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+}
+
+enum BudgetSource {
+  ESTIMATE
+  CHANGE_ORDER
+  MANUAL
+}
+
+model BudgetLine {
+  id            String       @id @default(cuid())
+  projectId     String
+  costCodeId    String?
+  category      String // CostCategory values plus OVERHEAD, CONTINGENCY, BONDS_INSURANCE, TAX
+  description   String
+  amount        Decimal      @db.Decimal(18, 2)
+  source        BudgetSource @default(MANUAL)
+  changeOrderId String?      @unique
+  createdAt     DateTime     @default(now())
+
+  project  Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  costCode CostCode?     @relation(fields: [costCodeId], references: [id], onDelete: SetNull)
+  costs    ProjectCost[]
+}
+
+model ProjectCost {
+  id           String       @id @default(cuid())
+  projectId    String
+  budgetLineId String?
+  category     String // see BUDGET_CATEGORIES
+  description  String
+  vendor       String?
+  amount       Decimal      @db.Decimal(18, 2)
+  incurredAt   DateTime
+  reference    String?
+  source       String       @default("MANUAL")
+  dedupeKey    String?
+  createdById  String?
+  createdAt    DateTime     @default(now())
+
+  project    Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  budgetLine BudgetLine? @relation(fields: [budgetLineId], references: [id], onDelete: SetNull)
+
+  @@unique([projectId, dedupeKey])
+  @@index([projectId, incurredAt])
+}
+
+enum MilestoneStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETE
+}
+
+model Milestone {
+  id          String          @id @default(cuid())
+  projectId   String
+  name        String
+  startDate   DateTime?
+  dueDate     DateTime
+  completedAt DateTime?
+  status      MilestoneStatus @default(PLANNED)
+  sortOrder   Int             @default(0)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, dueDate])
+}
+
+model ProjectRisk {
+  id          String   @id @default(cuid())
+  projectId   String
+  kind        String   @default("RISK") // RISK | ISSUE
+  title       String
+  description String?
+  severity    String   @default("MEDIUM") // LOW | MEDIUM | HIGH
+  status      String   @default("OPEN") // OPEN | MITIGATING | CLOSED
+  ownerId     String?
+  mitigation  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+// ───────────────────────────── Submittals ─────────────────────────────
+
+enum SubmittalStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  APPROVED_AS_NOTED
+  REVISE_AND_RESUBMIT
+  REJECTED
+}
+
+model Submittal {
+  id               String          @id @default(cuid())
+  orgId            String
+  projectId        String
+  number           String
+  specSection      String
+  description      String
+  responsibleParty String
+  dueDate          DateTime?
+  submittedDate    DateTime?
+  status           SubmittalStatus @default(DRAFT)
+  currentRevision  Int             @default(0)
+  reviewerComments String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  org       Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  project   Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  revisions SubmittalRevision[]
+  events    SubmittalEvent[]
+  documents Document[]
+
+  @@unique([projectId, number])
+  @@index([orgId, status, dueDate])
+}
+
+model SubmittalRevision {
+  id               String           @id @default(cuid())
+  submittalId      String
+  revision         Int
+  submittedAt      DateTime?
+  reviewedAt       DateTime?
+  outcome          SubmittalStatus?
+  reviewerComments String?
+  reviewerId       String?
+  documentVersionId String?
+  createdAt        DateTime         @default(now())
+
+  submittal Submittal @relation(fields: [submittalId], references: [id], onDelete: Cascade)
+
+  @@unique([submittalId, revision])
+}
+
+model SubmittalEvent {
+  id          String           @id @default(cuid())
+  submittalId String
+  fromStatus  SubmittalStatus?
+  toStatus    SubmittalStatus
+  comment     String?
+  actorId     String?
+  createdAt   DateTime         @default(now())
+
+  submittal Submittal @relation(fields: [submittalId], references: [id], onDelete: Cascade)
+}
+
+// ───────────────────────────── Change orders ─────────────────────────────
+
+enum ChangeOrderStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  VOID
+}
+
+model ChangeOrder {
+  id                 String            @id @default(cuid())
+  orgId              String
+  projectId          String
+  number             Int
+  title              String
+  scopeDescription   String
+  reason             String?
+  costImpact         Decimal           @db.Decimal(18, 2) // change to contract value (price to owner)
+  budgetImpact       Decimal           @db.Decimal(18, 2) // change to internal cost budget
+  scheduleImpactDays Int               @default(0)
+  status             ChangeOrderStatus @default(DRAFT)
+  revision           Int               @default(1)
+  idempotencyKey     String?
+  requestedById      String?
+  decidedById        String?
+  decidedAt          DateTime?
+  decisionNotes      String?
+  appliedAt          DateTime? // set exactly once when the CO is applied to project financials
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  org       Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  project   Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  revisions ChangeOrderRevision[]
+  documents Document[]
+
+  @@unique([projectId, number])
+  @@unique([orgId, idempotencyKey])
+  @@index([orgId, status])
+}
+
+model ChangeOrderRevision {
+  id            String   @id @default(cuid())
+  changeOrderId String
+  revision      Int
+  action        String
+  snapshot      Json
+  actorId       String?
+  createdAt     DateTime @default(now())
+
+  changeOrder ChangeOrder @relation(fields: [changeOrderId], references: [id], onDelete: Cascade)
+
+  @@index([changeOrderId, createdAt])
+}
+
+// ───────────────────────────── Checklists: closeout & compliance ─────────────────────────────
+
+enum ChecklistKind {
+  CLOSEOUT
+  COMPLIANCE
+}
+
+enum Jurisdiction {
+  FEDERAL
+  STATE
+  LOCAL
+  ANY
+}
+
+model ChecklistTemplate {
+  id           String        @id @default(cuid())
+  orgId        String
+  kind         ChecklistKind
+  name         String
+  jurisdiction Jurisdiction  @default(ANY)
+  description  String?
+  items        Json // validated by zod: [{ label, category, required, offsetDays? }]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, kind, name])
+}
+
+model CloseoutChecklist {
+  id          String    @id @default(cuid())
+  projectId   String    @unique
+  templateId  String?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  project Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  items   CloseoutItem[]
+}
+
+enum CloseoutCategory {
+  PUNCH_LIST
+  FINAL_INSPECTION
+  AS_BUILTS
+  WARRANTY
+  FINAL_INVOICE
+  RELEASES
+  ACCEPTANCE
+  FINAL_REPORT
+  OTHER
+}
+
+model CloseoutItem {
+  id                 String           @id @default(cuid())
+  checklistId        String
+  category           CloseoutCategory
+  label              String
+  required           Boolean          @default(true)
+  responsibleParty   String?
+  dueDate            DateTime?
+  completedAt        DateTime?
+  completedById      String?
+  evidenceDocumentId String?
+  notes              String?
+  sortOrder          Int              @default(0)
+
+  checklist CloseoutChecklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+}
+
+model ComplianceChecklist {
+  id            String       @id @default(cuid())
+  orgId         String
+  bidId         String?
+  opportunityId String?
+  templateId    String?
+  name          String
+  jurisdiction  Jurisdiction @default(ANY)
+  verifiedById  String? // person who attests it was checked against the actual solicitation
+  verifiedAt    DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  org         Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  bid         Bid?             @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  opportunity Opportunity?     @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  items       ComplianceItem[]
+
+  @@index([orgId, bidId])
+}
+
+enum ComplianceItemType {
+  DOCUMENT
+  CERTIFICATION
+  INSURANCE
+  BONDING
+  REGISTRATION
+  SUBMISSION
+  OTHER
+}
+
+enum ComplianceStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETE
+  NOT_APPLICABLE
+}
+
+model ComplianceItem {
+  id                 String             @id @default(cuid())
+  checklistId        String
+  type               ComplianceItemType
+  label              String
+  description        String?
+  required           Boolean            @default(true)
+  responsibleId      String?
+  dueDate            DateTime?
+  status             ComplianceStatus   @default(NOT_STARTED)
+  completedAt        DateTime?
+  evidenceDocumentId String?
+  certificationId    String?
+  notes              String?
+  sortOrder          Int                @default(0)
+
+  checklist ComplianceChecklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+}
+
+// ───────────────────────────── Documents & files ─────────────────────────────
+
+enum DocumentCategory {
+  SOLICITATION
+  BID_SUBMISSION
+  ESTIMATE
+  CONTRACT
+  SUBMITTAL
+  CHANGE_ORDER
+  CLOSEOUT
+  COMPLIANCE
+  CERTIFICATE
+  INSURANCE
+  QUOTE
+  DRAWING
+  PHOTO
+  GENERATED
+  OTHER
+}
+
+enum DocumentSource {
+  UPLOAD
+  GENERATED
+  DRIVE_LINK
+}
+
+model Document {
+  id            String           @id @default(cuid())
+  orgId         String
+  category      DocumentCategory
+  name          String
+  description   String?
+  bidId         String?
+  projectId     String?
+  companyId     String?
+  quoteId       String?
+  submittalId   String?
+  changeOrderId String?
+  generatorKind String? // for generated docs, e.g. CAPABILITY_STATEMENT
+  generatorRef  String? // entity the generated doc is about
+  latestVersion Int              @default(0)
+  createdById   String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  org         Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  bid         Bid?                @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  project     Project?            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  company     Company?            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  quote       SubcontractorQuote? @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  submittal   Submittal?          @relation(fields: [submittalId], references: [id], onDelete: Cascade)
+  changeOrder ChangeOrder?        @relation(fields: [changeOrderId], references: [id], onDelete: Cascade)
+  versions    DocumentVersion[]
+
+  @@unique([orgId, generatorKind, generatorRef])
+  @@index([orgId, category])
+  @@index([orgId, projectId])
+  @@index([orgId, bidId])
+}
+
+model DocumentVersion {
+  id           String         @id @default(cuid())
+  documentId   String
+  version      Int
+  source       DocumentSource
+  storageKey   String?
+  fileName     String
+  contentType  String
+  sizeBytes    Int
+  sha256       String?
+  driveFileId  String?
+  driveUrl     String?
+  uploadedById String?
+  createdAt    DateTime       @default(now())
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, version])
+}
+
+enum DocumentKind {
+  CAPABILITY_STATEMENT
+  PAST_PERFORMANCE
+  ESTIMATE_SUMMARY
+  BID_COVER_SHEET
+  INTERNAL_BID_FORM
+  COMPLIANCE_CHECKLIST
+  CHANGE_ORDER
+  PROJECT_STATUS_REPORT
+  CLOSEOUT_REPORT
+}
+
+model DocumentTemplate {
+  id        String       @id @default(cuid())
+  orgId     String
+  kind      DocumentKind
+  name      String
+  config    Json // { accentColor, headerText, footerText, sections: { [key]: boolean } }
+  isDefault Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, kind, name])
+}
+
+// ───────────────────────────── Integrations ─────────────────────────────
+
+enum IntegrationProvider {
+  GOOGLE
+  QUICKBOOKS
+}
+
+enum IntegrationMode {
+  LIVE
+  SANDBOX
+  DEMO // in-process demo adapter; never contacts the external service
+}
+
+enum ConnectionStatus {
+  DISCONNECTED
+  CONNECTED
+  ERROR
+}
+
+model IntegrationConnection {
+  id                   String              @id @default(cuid())
+  orgId                String
+  provider             IntegrationProvider
+  mode                 IntegrationMode
+  status               ConnectionStatus    @default(DISCONNECTED)
+  encryptedCredentials String?
+  scopes               String[]            @default([])
+  externalAccountId    String?
+  externalAccountLabel String?
+  settings             Json                @default("{}")
+  lastError            String?
+  lastErrorAt          DateTime?
+  connectedById        String?
+  connectedAt          DateTime?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, provider])
+}
+
+model OAuthState {
+  id           String              @id @default(cuid())
+  orgId        String
+  userId       String
+  provider     IntegrationProvider
+  stateHash    String              @unique
+  codeVerifier String? // encrypted PKCE verifier
+  mode         IntegrationMode
+  expiresAt    DateTime
+  usedAt       DateTime?
+  createdAt    DateTime            @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+model AccountingMapping {
+  id           String   @id @default(cuid())
+  orgId        String
+  entityType   String // CUSTOMER | PROJECT
+  localId      String
+  externalId   String
+  externalName String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, entityType, localId])
+}
+
+enum AccountingRequestStatus {
+  PENDING_APPROVAL
+  APPROVED
+  SYNCED
+  FAILED
+  REJECTED
+}
+
+model AccountingSyncRequest {
+  id             String                  @id @default(cuid())
+  orgId          String
+  kind           String // INVOICE_DRAFT | EXPENSE_IMPORT
+  projectId      String?
+  summary        String
+  payload        Json
+  status         AccountingRequestStatus @default(PENDING_APPROVAL)
+  idempotencyKey String
+  requestedById  String?
+  approvedById   String?
+  approvedAt     DateTime?
+  externalId     String?
+  error          String?
+  attempts       Int                     @default(0)
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, idempotencyKey])
+}
+
+model IntegrationSyncLog {
+  id        String   @id @default(cuid())
+  orgId     String
+  provider  String
+  operation String
+  status    String // SUCCESS | FAILURE | INFO
+  message   String
+  details   Json?
+  createdAt DateTime @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, provider, createdAt])
+}
+
+enum EmailStatus {
+  QUEUED
+  SENT
+  FAILED
+  CAPTURED // delivered to the local sink only
+}
+
+model EmailOutbox {
+  id        String            @id @default(cuid())
+  orgId     String
+  toAddress String
+  subject   String
+  textBody  String
+  htmlBody  String?
+  status    EmailStatus       @default(QUEUED)
+  transport EmailDeliveryMode
+  attempts  Int               @default(0)
+  lastError String?
+  dedupeKey String?
+  sentAt    DateTime?
+  createdAt DateTime          @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, dedupeKey])
+  @@index([orgId, createdAt])
+}
+
+// ───────────────────────────── Automation ─────────────────────────────
+
+enum AutomationTrigger {
+  NEW_MATCHING_OPPORTUNITY
+  BID_DEADLINE_APPROACHING
+  BID_AWARDED
+  BID_LOST
+  MILESTONE_APPROACHING
+  SUBMITTAL_OVERDUE
+  CHANGE_ORDER_APPROVED
+  CERTIFICATION_EXPIRING
+  BUDGET_THRESHOLD_EXCEEDED
+}
+
+model AutomationRule {
+  id          String            @id @default(cuid())
+  orgId       String
+  name        String
+  description String?
+  trigger     AutomationTrigger
+  conditions  Json              @default("{}")
+  actions     Json // validated by zod: AutomationAction[]
+  enabled     Boolean           @default(true)
+  createdById String?
+  lastRunAt   DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  org        Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  executions AutomationExecution[]
+
+  @@index([orgId, trigger, enabled])
+}
+
+model AutomationEvent {
+  id         String            @id @default(cuid())
+  orgId      String
+  trigger    AutomationTrigger
+  entityType String
+  entityId   String
+  payload    Json
+  dedupeKey  String
+  processedAt DateTime?
+  createdAt  DateTime          @default(now())
+
+  org        Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  executions AutomationExecution[]
+
+  @@index([processedAt, createdAt])
+
+  @@unique([orgId, dedupeKey])
+  @@index([orgId, createdAt])
+}
+
+enum ExecutionStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  SKIPPED
+}
+
+model AutomationExecution {
+  id         String          @id @default(cuid())
+  orgId      String
+  ruleId     String
+  eventId    String
+  status     ExecutionStatus @default(PENDING)
+  isTest     Boolean         @default(false)
+  attempts   Int             @default(0)
+  results    Json?
+  error      String?
+  startedAt  DateTime?
+  finishedAt DateTime?
+  createdAt  DateTime        @default(now())
+
+  org   Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  rule  AutomationRule  @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  event AutomationEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([ruleId, eventId]) // idempotency: one execution per rule per event
+  @@index([orgId, createdAt])
+}
+
+model WebhookEndpoint {
+  id              String   @id @default(cuid())
+  orgId           String
+  name            String
+  url             String
+  encryptedSecret String
+  enabled         Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  org        Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  deliveries WebhookDelivery[]
+}
+
+enum DeliveryStatus {
+  PENDING
+  DELIVERED
+  FAILED
+  RETRYING
+}
+
+model WebhookDelivery {
+  id             String         @id @default(cuid())
+  orgId          String
+  endpointId     String
+  eventType      String
+  payload        Json
+  idempotencyKey String
+  status         DeliveryStatus @default(PENDING)
+  attempts       Int            @default(0)
+  responseStatus Int?
+  responseSnippet String?
+  lastError      String?
+  nextAttemptAt  DateTime?
+  deliveredAt    DateTime?
+  createdAt      DateTime       @default(now())
+
+  org      Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@unique([endpointId, idempotencyKey])
+  @@index([orgId, createdAt])
+}
+
+// ───────────────────────────── Data import ─────────────────────────────
+
+enum ImportEntity {
+  OPPORTUNITIES
+  CLIENTS
+  CONTACTS
+  SUBCONTRACTORS
+  SUPPLIERS
+  COST_CODES
+  HISTORICAL_BIDS
+  PROJECT_COSTS
+}
+
+enum ImportStatus {
+  PREVIEW
+  COMMITTED
+  FAILED
+}
+
+model ImportJob {
+  id            String       @id @default(cuid())
+  orgId         String
+  entity        ImportEntity
+  fileName      String
+  sourceText    String
+  mapping       Json         @default("{}")
+  options       Json         @default("{}")
+  status        ImportStatus @default(PREVIEW)
+  totalRows     Int          @default(0)
+  validRows     Int          @default(0)
+  invalidRows   Int          @default(0)
+  duplicateRows Int          @default(0)
+  createdCount  Int          @default(0)
+  rowErrors     Json         @default("[]")
+  createdById   String?
+  committedAt   DateTime?
+  createdAt     DateTime     @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, createdAt])
+}
+
+// ───────────────────────────── Public website ─────────────────────────────
+
+model ContactSubmission {
+  id        String   @id @default(cuid())
+  orgId     String
+  name      String
+  email     String
+  company   String?
+  phone     String?
+  message   String
+  status    String   @default("NEW")
+  createdAt DateTime @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, createdAt])
+}

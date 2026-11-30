@@ -1,0 +1,77 @@
+# Local development & demo infrastructure for BidWorks.
+#   docker compose up -d postgres s3 mailpit   # infra only (run app with pnpm dev)
+#   docker compose --profile app up -d --build                # full stack incl. web + worker
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bidworks
+      POSTGRES_PASSWORD: bidworks
+      POSTGRES_DB: bidworks
+    ports: ["${POSTGRES_HOST_PORT:-5434}:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bidworks"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # S3-compatible object storage (SeaweedFS). The app creates the bucket on first use.
+  s3:
+    image: chrislusf/seaweedfs:latest
+    command:
+      [
+        "server",
+        "-dir=/data",
+        "-s3",
+        "-s3.port=8333",
+        "-s3.config=/etc/seaweedfs/s3.json",
+        "-ip.bind=0.0.0.0",
+      ]
+    ports: ["${S3_HOST_PORT:-8333}:8333"]
+    volumes:
+      - s3data:/data
+      - ./docker/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["1025:1025", "8025:8025"]
+
+  migrate:
+    profiles: ["app"]
+    build: .
+    command: ["sh", "-c", "pnpm prisma migrate deploy && pnpm db:seed"]
+    env_file: [.env.docker]
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  web:
+    profiles: ["app"]
+    build: .
+    command: ["pnpm", "start"]
+    env_file: [.env.docker]
+    ports: ["3000:3000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      s3: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    profiles: ["app"]
+    build: .
+    command: ["pnpm", "worker"]
+    env_file: [.env.docker]
+    healthcheck:
+      disable: true # no HTTP port; liveness is visible in structured logs / pg-boss
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:
+  s3data:

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" role="img" aria-label="Illustration of a civic building with a paved approach">
+  <rect width="600" height="400" fill="#eef3f9"/>
+  <rect x="150" y="150" width="300" height="140" fill="#d7e2ef"/><path d="M130 150 L300 80 L470 150Z" fill="#234670"/>
+  <g fill="#ffffff">
+    <rect x="180" y="170" width="24" height="110"/><rect x="230" y="170" width="24" height="110"/><rect x="346" y="170" width="24" height="110"/><rect x="396" y="170" width="24" height="110"/>
+  </g>
+  <rect x="280" y="210" width="40" height="80" fill="#1b3655"/>
+  <path d="M260 290 L340 290 L470 400 L130 400Z" fill="#3a3f47"/>
+  <path d="M297 300 L303 300 L306 330 L294 330Z M293 350 L307 350 L311 400 L289 400Z" fill="#e07a1f"/>
+</svg>

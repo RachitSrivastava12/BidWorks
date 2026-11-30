@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" role="img" aria-label="Illustration of graded site work with drainage pipe">
+  <rect width="600" height="400" fill="#eef3f9"/>
+  <path d="M0 250 L180 210 L340 230 L600 190 L600 400 L0 400Z" fill="#c9a77c"/>
+  <path d="M0 290 L600 260 L600 400 L0 400Z" fill="#a9865c"/>
+  <rect x="60" y="300" width="300" height="34" rx="17" fill="#7b8794"/><circle cx="360" cy="317" r="17" fill="#52606d"/>
+  <rect x="420" y="120" width="120" height="70" rx="6" fill="#e07a1f"/><rect x="430" y="95" width="60" height="30" rx="4" fill="#c4650f"/>
+  <circle cx="445" cy="195" r="18" fill="#2b2f36"/><circle cx="515" cy="195" r="18" fill="#2b2f36"/>
+  <path d="M420 140 L360 90 L330 120" stroke="#2b2f36" stroke-width="10" fill="none" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "bidworks",
+      "credentials": [{ "accessKey": "bidworks", "secretKey": "bidworks-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

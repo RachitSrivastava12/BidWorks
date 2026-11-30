@@ -1,0 +1,68 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/* BidWorks design tokens — neutral surfaces, restrained navy / charcoal / safety-orange accents. */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --color-background: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-foreground: #1d2329;
+  --color-muted: #eef1f4;
+  --color-muted-foreground: #5d6b78;
+  --color-border: #dfe3e8;
+  --color-input: #cfd6dd;
+  --color-ring: #2f5a8a;
+
+  --color-navy-50: #eef3f9;
+  --color-navy-100: #d7e2ef;
+  --color-navy-600: #2f5a8a;
+  --color-navy-700: #234670;
+  --color-navy-800: #1b3655;
+  --color-navy-900: #132740;
+  --color-charcoal: #2b2f36;
+  --color-orange-500: #e07a1f;
+  --color-orange-600: #c4650f;
+  --color-orange-50: #fdf3ea;
+
+  --color-primary: #234670;
+  --color-primary-foreground: #ffffff;
+  --color-accent: #e07a1f;
+  --color-destructive: #b42318;
+  --color-success: #17803d;
+  --color-warning: #b54708;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-background text-foreground font-sans text-[14px] leading-[1.45];
+    font-feature-settings:
+      "cv11",
+      "ss01",
+      "tnum" 0;
+  }
+  * {
+    @apply border-border;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.01em;
+  }
+}

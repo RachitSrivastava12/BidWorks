@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "24"
+  AUTH_SECRET: ci-only-auth-secret-not-for-production-0123456789
+  ENCRYPTION_KEY: Y2ktb25seS1lbmNyeXB0aW9uLWtleS0zMi1ieXRlcyE=
+  DATABASE_URL: postgresql://bidworks:bidworks@localhost:5432/bidworks?schema=public
+  TEST_DATABASE_URL: postgresql://bidworks:bidworks@localhost:5432/bidworks_test?schema=public
+  E2E_DATABASE_URL: postgresql://bidworks:bidworks@localhost:5432/bidworks_e2e?schema=public
+  S3_ENDPOINT: http://localhost:8333
+  S3_BUCKET: bidworks
+  S3_ACCESS_KEY_ID: bidworks
+  S3_SECRET_ACCESS_KEY: bidworks-secret
+  S3_FORCE_PATH_STYLE: "true"
+  APP_URL: http://localhost:3100
+
+jobs:
+  quality:
+    name: Format, lint, typecheck, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  integration-e2e:
+    name: Integration + E2E tests, production build
+    runs-on: ubuntu-latest
+    needs: quality
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: bidworks, POSTGRES_PASSWORD: bidworks, POSTGRES_DB: bidworks }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U bidworks" --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start S3-compatible storage (SeaweedFS)
+        run: |
+          docker run -d --name s3 -p 8333:8333 -v "$PWD/docker/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro" \
+            chrislusf/seaweedfs:latest server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -ip.bind=0.0.0.0
+          for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:8333 && break; sleep 2; done
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm prisma migrate deploy
+      - run: pnpm test:integration
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report, path: playwright-report, retention-days: 7 }
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    needs: quality
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t bidworks:ci .
